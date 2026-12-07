@@ -3,7 +3,7 @@ import type { BrowserWindow, MenuItem, MenuItemConstructorOptions } from 'electr
 import electron from 'electron';
 import { t } from 'i18next';
 
-import { homepageUrl, getReleaseUrl, licensesUrl, thanksUrl, usageUrl, faqUrl, troubleshootingUrl, featureRequestUrl, githubUrl } from '../common/constants.js';
+import { homepageUrl, getReleaseUrl, licensesUrl, usageUrl, faqUrl, troubleshootingUrl, featureRequestUrl, githubUrl } from '../common/constants.js';
 import { logFilePath } from './logger.js';
 import { getConfigPath } from './configStore.js';
 import devirtualizePath from './devirtualizePath.js';
@@ -481,10 +481,6 @@ export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal }: {
           label: esc(t('Feature request')),
           click() { openExternal(featureRequestUrl); },
         },
-        ...(!isStoreBuild ? [{
-          label: esc(`${t('Donate')} ❤️`),
-          click() { openExternal(thanksUrl); },
-        }] : []),
         { type: 'separator' },
         {
           label: esc(t('Configuration file')),
@@ -505,7 +501,7 @@ export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal }: {
         },
         ...(process.platform !== 'darwin' ? [{
           role: 'about' as const,
-          label: esc(t('About LosslessCut')),
+          label: esc(t('About CloudCut')),
         }] : []),
       ],
     },

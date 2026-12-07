@@ -1,16 +1,14 @@
 import { githubUrl } from './links.ts';
 import { getAppLinkUrl, websiteUrl } from './websiteUrls.ts';
 
-export { githubUrl, supportEmail } from './links.ts';
+export { githubUrl } from './links.ts';
 
 export const homepageUrl = `${websiteUrl}/`;
 export const getReleaseUrl = (version: string) => `${githubUrl}/releases/tag/v${version}`;
 export const compareReleasesUrl = (fromVersion: string, toVersion: string) => `${githubUrl}/compare/v${fromVersion}...v${toVersion}`;
 export const licensesUrl = getAppLinkUrl('licenses');
-export const thanksUrl = getAppLinkUrl('thanks');
 export const discussionsUrl = getAppLinkUrl('discussions');
-export const discordUrl = getAppLinkUrl('discord');
-// Link to losslesscut.app pages (and anything that may move) only through websiteUrls.ts, see the rules there.
+// CloudCut help links are routed through the project website so destinations can move without changing app releases.
 export const usageUrl = getAppLinkUrl('usage');
 export const faqUrl = getAppLinkUrl('faq');
 export const featureRequestUrl = getAppLinkUrl('feature-request');

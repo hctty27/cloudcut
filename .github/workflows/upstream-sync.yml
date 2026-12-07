@@ -1,0 +1,58 @@
+name: Sync LosslessCut upstream
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: cloudcut-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout CloudCut
+        uses: actions/checkout@v6
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Merge upstream and open review PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/mifi/lossless-cut.git
+          git fetch --no-tags upstream master
+
+          if git merge-base --is-ancestor upstream/master origin/master; then
+            echo "CloudCut is already up to date with upstream."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create automation/upstream-sync origin/master
+
+          # Conflicts intentionally fail the job. Resolve them in a human-reviewed PR.
+          git merge --no-edit --no-ff upstream/master
+          git push --force origin automation/upstream-sync
+
+          existing="$(gh pr list --head automation/upstream-sync --base master --json number --jq 'length')"
+          if [ "$existing" = "0" ]; then
+            gh pr create --base master --head automation/upstream-sync --title "chore: sync LosslessCut upstream" --body "Automated upstream sync from mifi/lossless-cut:master. Review the diff and CI results carefully. This PR is never merged automatically."
+          else
+            echo "An upstream sync PR already exists; its branch has been updated."
+          fi
+
+          # GITHUB_TOKEN does not trigger push/pull_request workflows; dispatch CI explicitly.
+          gh workflow run test.yml --ref automation/upstream-sync

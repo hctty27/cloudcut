@@ -4,7 +4,7 @@ import { Trans } from 'react-i18next';
 import CopyClipboardButton from './components/CopyClipboardButton';
 import { isStoreBuild, isMasBuild, isWindowsStoreBuild, isExecaError, appVersion, appPath } from './util';
 import getSwal from './swal';
-import { discordUrl, discussionsUrl, publicBugReportUrl, supportEmail } from '../../common/constants';
+import { discussionsUrl, publicBugReportUrl } from '../../common/constants';
 import mainApi from './mainApi';
 
 const remote = window.require('@electron/remote');
@@ -17,22 +17,16 @@ export function openSendReportDialog({ err, message, state }: {
   message?: string,
   state?: unknown,
 }) {
-  const reportInstructions = isStoreBuild
-    ? (
-      <>
-        <p>{i18n.t('Please send us an email where you describe what you were doing.')}</p>
-        <p><span className="link-button" role="button" onClick={() => mainApi.openExternal(`mailto:${supportEmail}`)}>{supportEmail}</span></p>
-      </>
-    ) : (
-      <Trans>
-        <p>
-          If you&apos;re having a problem or question about LosslessCut, please first check the links in the <b>Help</b> menu. If you cannot find any resolution, you may ask a question in <span className="link-button" role="button" onClick={() => mainApi.openExternal(discussionsUrl)}>GitHub discussions</span> or on <span className="link-button" role="button" onClick={() => mainApi.openExternal(discordUrl)}>Discord.</span>
-        </p>
-        <p>
-          If you believe that you found a bug in LosslessCut, you may <span className="link-button" role="button" onClick={() => mainApi.openExternal(publicBugReportUrl)}>report a bug</span>.
-        </p>
-      </Trans>
-    );
+  const reportInstructions = (
+    <Trans>
+      <p>
+        If you&apos;re having a problem or question about CloudCut, please first check the links in the <b>Help</b> menu. If you cannot find a resolution, you may ask a question in <span className="link-button" role="button" onClick={() => mainApi.openExternal(discussionsUrl)}>GitHub Discussions</span>.
+      </p>
+      <p>
+        If you believe that you found a bug in CloudCut, you may <span className="link-button" role="button" onClick={() => mainApi.openExternal(publicBugReportUrl)}>report a bug</span>.
+      </p>
+    </Trans>
+  );
 
   const errorText = (() => {
     if (err == null) return 'No error occurred.';
