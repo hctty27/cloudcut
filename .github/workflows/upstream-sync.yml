@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 concurrency:
   group: cloudcut-upstream-sync
@@ -48,7 +49,10 @@ jobs:
 
           existing="$(gh pr list --head automation/upstream-sync --base master --json number --jq 'length')"
           if [ "$existing" = "0" ]; then
-            gh pr create               --base master               --head automation/upstream-sync               --title "chore: sync LosslessCut upstream"               --body "Automated upstream sync from mifi/lossless-cut:master. Review the diff and CI results carefully. This PR is never merged automatically."
+            gh pr create --base master --head automation/upstream-sync --title "chore: sync LosslessCut upstream" --body "Automated upstream sync from mifi/lossless-cut:master. Review the diff and CI results carefully. This PR is never merged automatically."
           else
             echo "An upstream sync PR already exists; its branch has been updated."
           fi
+
+          # GITHUB_TOKEN does not trigger push/pull_request workflows; dispatch CI explicitly.
+          gh workflow run test.yml --ref automation/upstream-sync

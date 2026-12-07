@@ -1,4 +1,4 @@
-name: 馃悰 Bug report
+name: 🐛 Bug report
 description: Describe a bug in CloudCut (not related to a specific file or file type).
 body:
   - type: checkboxes

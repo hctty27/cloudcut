@@ -55,3 +55,4 @@ GitHub Actions 每周检查一次上游，并尝试创建同步 PR。自动化�
 ## GitHub Actions repository setting
 
 To let the scheduled workflow open a PR with GITHUB_TOKEN, enable **Settings -> Actions -> General -> Workflow permissions -> Allow GitHub Actions to create and approve pull requests**. The workflow only creates or updates a PR; it never merges it.
+The scheduled workflow also dispatches the Test workflow explicitly. GitHub suppresses most follow-up workflow runs caused by `GITHUB_TOKEN`, so this explicit `workflow_dispatch` keeps CI running for automated upstream-sync branches. The repository Actions permission must allow the workflow to dispatch actions.

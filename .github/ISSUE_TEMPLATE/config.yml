@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 馃摉 Troubleshooting and known issues
+  - name: 📖 Troubleshooting and known issues
     url: https://github.com/hctty27/cloudcut/tree/master/docs/cloudcut
     about: Known issues and solutions to common problems.
-  - name: 鉂?Discussions and questions
+  - name: ❓ Discussions and questions
     url: https://github.com/hctty27/cloudcut/discussions
     about: Please ask and answer questions here.

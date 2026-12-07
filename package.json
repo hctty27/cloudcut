@@ -328,18 +328,6 @@
         ]
       }
     },
-    "mas": {
-      "artifactName": "${productName}-${os}-${arch}-DONT-USE-THIS-FILE.${ext}",
-      "hardenedRuntime": false,
-      "notarize": false,
-      "entitlements": "entitlements.mas.plist",
-      "entitlementsInherit": "entitlements.mas.inherit.plist",
-      "provisioningProfile": "LosslessCut_Mac_App_Store_provisioning_profile.provisionprofile",
-      "binaries": [
-        "Contents/Resources/ffmpeg",
-        "Contents/Resources/ffprobe"
-      ]
-    },
     "win": {
       "target": [
         "7z"
@@ -458,10 +446,10 @@
     },
     "appx": {
       "artifactName": "${productName}-${os}-${arch}-DONT-USE-THIS-FILE.${ext}",
-      "applicationId": "LosslessCut",
-      "identityName": "57275mifi.no.LosslessCut",
-      "publisher": "CN=2C479316-22A8-4D63-BC38-F0FB9AB0B974",
-      "publisherDisplayName": "mifi.no"
+      "applicationId": "CloudCut",
+      "identityName": "cc.hcsi.cloudcut",
+      "publisher": "CN=CloudCut",
+      "publisherDisplayName": "CloudCut"
     },
     "linux": {
       "executableName": "cloudcut",

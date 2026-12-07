@@ -7,8 +7,8 @@ import { app } from 'electron';
 // https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes
 // The app itself sees them at the normal path, but other programs (Explorer, Notepad) don't, so a path we hand to them
 // must point to where the file really is.
-// identityName (package.json build.appx) + "_" + the publisher ID (a hash of build.appx.publisher)
-export const packageFamilyName = '57275mifi.no.LosslessCut_eg8x93dt4dxje';
+// CloudCut placeholder identityName (package.json build.appx) + publisher ID. Recalculate when Store publishing is enabled.
+export const packageFamilyName = 'cc.hcsi.cloudcut_j232bqbasb3r6';
 
 export default function devirtualizePath(path: string) {
   const localAppData = process.env['LOCALAPPDATA'];

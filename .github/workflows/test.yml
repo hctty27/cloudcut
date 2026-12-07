@@ -5,7 +5,7 @@ on:
   push:
     branches: [master, 'cloudcut/**', 'automation/**']
   pull_request:
-
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
