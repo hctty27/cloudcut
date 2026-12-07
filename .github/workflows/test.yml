@@ -3,7 +3,7 @@ name: Test
 on:
   # Only master: on a branch with a pull request, a push would otherwise run the tests twice (once for push, once for pull_request)
   push:
-    branches: [master, 'cloudcut/**', 'automation/**']
+    branches: [master]
   pull_request:
   workflow_dispatch:
 jobs:
