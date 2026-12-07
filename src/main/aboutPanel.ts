@@ -15,22 +15,20 @@ export function getAboutPanelOptions() {
   const aboutPanelLines = [
     isStoreBuild ? homepageUrl : githubUrl,
     '',
-    `${t('Copyright')} © 2016-${copyrightYear} Mikael Finstad ❤️ 🇳🇴`,
+    `${t('Copyright')} © 2016-${copyrightYear} Mikael Finstad (original LosslessCut).`,
+    `CloudCut modifications © ${copyrightYear} hctty27.`,
   ];
 
   const aboutPanelOptions: AboutPanelOptionsOptions = {
     applicationName: appName,
     copyright: aboutPanelLines.join('\n'),
-    version: '', // not very useful (supported on MacOS only, and same as applicationVersion)
+    version: '',
   };
 
-  // https://github.com/electron/electron/issues/18918
-  // https://github.com/mifi/lossless-cut/issues/1537
   if (isLinux) {
     aboutPanelOptions.applicationVersion = appVersion;
   } else if (isStoreBuild) {
-    // https://github.com/mifi/lossless-cut/issues/1882
-    aboutPanelOptions.applicationVersion = t('{{appStoreType}} edition, based on GitHub v{{appVersion}}', { appStoreType: process.windowsStore ? 'Microsoft Store' : 'App Store', appVersion });
+    aboutPanelOptions.applicationVersion = t('{{appStoreType}} edition, based on CloudCut v{{appVersion}}', { appStoreType: process.windowsStore ? 'Microsoft Store' : 'App Store', appVersion });
   }
 
   return aboutPanelOptions;

@@ -1,118 +1,89 @@
-<div align="center">
-	<br>
-  <p><a href="https://losslesscut.app/"><img src="src/renderer/src/icon.svg" width="120" alt="LosslessCut" /></a></p>
-  <p><a href="https://losslesscut.app/"><b>LosslessCut</b></a></p>
-  The swiss army knife of lossless video/audio editing
-	<br>
-  <img src="https://github.com/mifi/lossless-cut/workflows/Build/release/badge.svg" />
-  <a href="https://paypal.me/mifino/usd"><img src="https://img.shields.io/badge/Donate-PayPal-green.svg" /></a> <a href="https://github.com/mifi/lossless-cut#download"><img src="https://img.shields.io/github/v/release/mifi/lossless-cut" /></a> <a href="https://discord.gg/fhnEREfUJ3"><img src="https://img.shields.io/discord/986051448385183804" /></a> <a href="https://twitter.com/losslesscut"><img src="https://img.shields.io/twitter/follow/losslesscut?label=Twitter&style=social" alt="Twitter"></a> <a href="https://bsky.app/profile/losslesscut.app"><img src="https://img.shields.io/badge/Bluesky-losslesscut.app-0085ff?logo=bluesky&logoColor=white" alt="Bluesky"></a> <a href="https://mastodon.social/@losslesscut"><img src="https://img.shields.io/badge/Mastodon-@losslesscut-6364ff?logo=mastodon&logoColor=white" alt="Mastodon"></a> <a href="https://www.instagram.com/losslesscut.app/"><img src="https://img.shields.io/badge/Instagram-losslesscut.app-e4405f?logo=instagram&logoColor=white" alt="Instagram"></a>
-	<br>
-	<br>
-  <a href="https://mifi.no/thanks/">Thanks to my supporters</a> and everyone who purchased LosslessCut!
-	<br>
-	<br>
-  <p align="center"><img src="https://static.mifi.no/media/InHeghy_4DwVeujK/2000.jpg" width="600" alt="screenshot" /></p>
-	<br>
-	<br>
-</div>
+# CloudCut
 
-LosslessCut aims to be the ultimate cross platform FFmpeg GUI for extremely fast and lossless operations on video, audio, subtitle and other related media files.
-The main feature is lossless trimming and cutting of video and audio files, which is great for saving space by rough-cutting your large video files taken from a video camera, GoPro, drone, etc. It lets you quickly extract the good parts from your videos and discard many gigabytes of data without doing a slow re-encode and thereby losing quality. There are also many more [use cases](https://losslesscut.app/docs/features#example-use-cases). Everything is extremely fast because it does an almost direct data copy, fueled by the awesome FFmpeg which does all the grunt work.
+**CloudCut** 是一个基于 [LosslessCut](https://github.com/mifi/lossless-cut) 的桌面视频处理项目，目标是在保留成熟的本地视频剪辑体验的基础上，增加云盘素材管理和本机 / 远程双处理模式。
 
-## Table of contents
+> **当前状态：工程基础阶段。** 当前仓库刚完成 Fork、项目身份调整和开发规范建设。Google Drive 集成、云端预览、远程 Worker 等功能仍在规划中，尚未实现；目前可用的剪辑能力来自上游 LosslessCut。
 
-- [Features](#features)
-- [Download](#download)
-- [Supported formats](#supported-formats)
-- [Documentation, usage & getting started](#documentation)
-- [Video demos](#video-demos)
-- [Featured](#featured)
-- [Attributions](#attributions)
+## 项目目标
 
-## Features
+- 保留 LosslessCut 的播放器、时间轴、无损裁剪和 FFmpeg 工作流。
+- 第一阶段接入 Google Drive：授权、目录浏览、视频选择、元数据和任务输出。
+- 支持两种处理后端：
+  - **本机模式**：Windows 客户端在本地缓存素材并调用本机 FFmpeg。
+  - **服务器模式**：Go API 将任务交给服务器 Worker，Worker 在服务器临时目录处理并回传结果。
+- 统一存储接口，为后续 Cloudflare R2、S3 及其他 S3 兼容存储预留扩展点。
+- 批量处理、按百分比抽帧、自动归档、上传重试和任务恢复。
 
-<!-- Highlights only, the full list is docs/features.md. Keep in sync with the homepage's (website/src/components/Home.tsx) -->
-- Cut and trim video and audio losslessly, in seconds
-- Merge cut segments, or whole files with identical codecs, losslessly
-- Add, remove, replace or extract tracks: audio, subtitles and more
-- Change the format (remux), for example from MKV to MP4, without re-encoding
-- Segments, markers and tags, with import/export of chapters, CSV, EDL and more
-- Detect scenes, black frames and silence, and split by them
-- Edit metadata and rotation, and create chapters
-- Opens almost any format, even ones your player can't play
-- Snapshots and frame export, keyboard shortcuts, a [CLI](https://losslesscut.app/docs/cli) and an [HTTP API](https://losslesscut.app/docs/api)
+## 当前继承的能力
 
-**[All features and example use cases →](https://losslesscut.app/docs/features)**
+- 视频 / 音频无损裁剪和分段。
+- 相同编码流的无损合并与封装格式转换。
+- 音轨、字幕轨及其他流的提取和管理。
+- FFmpeg / FFprobe 媒体分析、截图和帧导出。
+- Electron 桌面应用及 Windows 打包基础。
 
-See also the [Recipe cookbook](https://losslesscut.app/docs/recipes).
+以上是上游已有能力，不代表 CloudCut 的云盘功能已经完成。
 
-## Download
+## 技术栈
 
-If you want to support my continued work on LosslessCut, and you want the advantage of a secure and simple installation process with automatic, stable updates, consider getting it from your favorite store:
+| 层级 | 技术 |
+|---|---|
+| 桌面端 | Electron、React、TypeScript |
+| 视频处理 | FFmpeg、FFprobe |
+| 本机任务 | Electron Main Process |
+| 远程 API / Worker | Go |
+| 任务与配置数据 | PostgreSQL（服务器模式） |
+| 第一阶段存储 | Google Drive API v3 |
+| 后续存储 | Cloudflare R2、S3 |
+| CI | GitHub Actions |
 
-<a href="https://apps.apple.com/app/id1505323402"><img src="mac-app-store-badge.svg" alt="Mac App Store" height="50"/></a> <a href="https://www.microsoft.com/store/apps/9P30LSR4705L?cid=storebadge&ocid=badge"><img src="ms-store-badge.svg" alt="MS badge" height="50"/></a>
+## 开发状态
 
-For Linux I publish to the Snap Store:
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| P0 | Fork、上游审计、许可证和构建流程核查 | 已完成初步审计 |
+| P1 | CloudCut 项目身份、开发文档、上游同步和 CI 基础 | 进行中 |
+| P2 | Google OAuth、云盘浏览和元数据 | 未开始 |
+| P3 | 本机缓存与本机处理后端 | 未开始 |
+| P4 | Go API、服务器 Worker 和任务状态 | 未开始 |
+| P5 | 批量处理、抽帧、上传和恢复 | 未开始 |
+| P6 | 完整测试、Windows 安装包和 Release | 未开始 |
 
-<a href="https://snapcraft.io/losslesscut"><img src="https://github.com/mifi/lossless-cut/raw/master/snap-store-black.svg?sanitize=true" alt="Snapcraft" height="50"/></a>
+详细设计见 [CloudCut 技术文档](docs/cloudcut/README.md)。
 
-If you prefer to download the executables manually, this will of course always be free (see also [supported operating systems](https://losslesscut.app/docs/requirements)):
+## 本地开发
 
-- macOS: [Intel](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-mac-x64.dmg) / [Apple Silicon](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-mac-arm64.dmg) DMG (note that PKG does **not** work)
-- Windows: [7zip](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-win-x64.7z) (Windows 7, 8 and 8.1 is [no longer supported after v3.50.0](https://losslesscut.app/docs/requirements))
-- Linux: [x64 tar.bz2](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-linux-x64.tar.bz2) / [x64 AppImage](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-linux-x86_64.AppImage) / [arm64 tar.bz2](https://github.com/mifi/lossless-cut/releases/latest/download/LosslessCut-linux-arm64.tar.bz2)
-- [More releases](https://github.com/mifi/lossless-cut/releases) - Note that APPX (Windows) and PKG (macOS) do **not** work
-- [Latest nightly builds 🧪](https://mifi.no/llc/nightly/)
+上游当前使用 Yarn 4。建议使用 Node.js 22 LTS，并按仓库锁定的 Yarn 版本安装依赖。
 
-Note that the above are the [only official downloads](https://losslesscut.app/docs/faq#can-i-download-losslesscut-from-other-websites-or-package-managers). There are also unofficial releases like [Flathub](https://flathub.org/apps/details/no.mifi.losslesscut) (not maintained by me). Difference between App Stores and GitHub download? [Please see FAQ](https://losslesscut.app/docs/faq#is-losslesscut-free-whats-the-difference-between-the-app-store-and-github-versions).
+```powershell
+git clone https://github.com/hctty27/cloudcut.git
+cd cloudcut
+node .yarn/releases/yarn-4.18.0.cjs install --immutable
+node .yarn/releases/yarn-4.18.0.cjs dev
+```
 
-[![](./donate.svg)](https://mifi.no/thanks)
+完整检查：
 
-LosslessCut is maintained by me alone and will always remain free and open source. If it's useful to you, consider supporting my work. Alternatively [donate to the FFmpeg team](https://www.ffmpeg.org/donations.html) because they are doing the world a huge favor.
+```powershell
+node .yarn/releases/yarn-4.18.0.cjs check
+```
 
-[Paypal](https://paypal.me/mifino/usd) | [crypto](https://mifi.no/thanks) | [more](https://mifi.no/thanks)
+开发环境需要可用的 FFmpeg / FFprobe。打包所需的各平台 FFmpeg 下载脚本位于 `package.json` 的 `download-ffmpeg-*` 命令中。
 
-## Supported formats
+## 上游与许可证
 
-LosslessCut uses the Chromium browser's HTML5 video player, and not all formats/codecs are [natively supported](https://www.chromium.org/audio-video). Generally, the following file formats work: `MP4`, `MOV`, `WebM`, `Matroska`, `OGG` and `WAV`. Audio codecs: `FLAC`, `MP3`, `Opus`, `PCM`, `Vorbis` and `AAC`. Video codecs: `H264`, `AV1`, `Theora`, `VP8`, `VP9` and `H265` (with hardware decoder). Learn the [difference between a codec and a format](https://losslesscut.app/docs#primer-videoaudio-codecs-vs-formats). Files with other codecs and formats are played through FFmpeg instead (*FFmpeg-assisted playback*), automatically when LosslessCut knows they're unsupported, or from `File` → *Convert to supported format*. The export is still done from the original file, so it's still lossless. This means you can open almost any file that FFmpeg can decode.
+CloudCut 是对 LosslessCut 的公开 Fork，不是 LosslessCut 官方产品。
 
-## Documentation
+- 上游项目：[mifi/lossless-cut](https://github.com/mifi/lossless-cut)
+- CloudCut 仓库：[hctty27/cloudcut](https://github.com/hctty27/cloudcut)
+- 上游许可证：GNU GPL-2.0-only
+- CloudCut 对上游衍生部分继续遵守 GPL-2.0，并保留原作者版权与许可证声明。
 
-- Official website: [LosslessCut.app](https://losslesscut.app)
-- **[Getting started](https://losslesscut.app/docs/getting-started)**
-- [FAQ](https://losslesscut.app/docs/faq)
-- [Usage documentation](https://losslesscut.app/docs)
-- [Troubleshooting and known issues and limitations](https://losslesscut.app/docs/troubleshooting)
-- [Contributing](CONTRIBUTING.md)
+分发修改后的桌面程序时，必须同时遵守 GPL-2.0 对对应源代码、许可证和修改声明的要求。详见 [LICENSE](LICENSE)。
 
-### Video demos
+## 重要说明
 
-- [Common features](https://www.youtube.com/watch?v=pYHMxXy05Jg)
-- [How to add a thumbnail / cover art to an MP4](https://www.youtube.com/watch?v=4pYJ93cn80E)
-- [How to add multi-language audio to a video](https://www.youtube.com/watch?v=MRBGDsuw_WU)
-- Your video here?
-
-## Featured
-
-- [Console newsletter](https://console.substack.com/p/console-93)
-- Hacker News [2024](https://news.ycombinator.com/item?id=40829494) [2022](https://news.ycombinator.com/item?id=33969490) [2020-10](https://news.ycombinator.com/item?id=24883030) [2020-01](https://news.ycombinator.com/item?id=22026412) [2016](https://news.ycombinator.com/item?id=12885585)
-- [Wikipedia](https://en.m.wikipedia.org/wiki/LosslessCut)
-- Your link here?
-- theo (YouTube) [1](https://youtu.be/FI5ba4RRE8U?t=246) [2](https://youtu.be/uaCypXEJjes?t=381)
-
-<img src="https://api.star-history.com/svg?repos=mifi/lossless-cut&type=Date" alt="Star History Chart" width="400px" />
-
-## Attributions
-- App icon made by [Dimi Kazak](http://www.flaticon.com/authors/dimi-kazak "Dimi Kazak") from [www.flaticon.com](http://www.flaticon.com "Flaticon") is licensed by [CC 3.0 BY](http://creativecommons.org/licenses/by/3.0/ "Creative Commons BY 3.0").
-- [Lottie animation by Chris Gannon](https://lottiefiles.com/7077-magic-flow).
-- Thanks to Adi Abinun and [@abdul-alhasany](https://github.com/mifi/lossless-cut/issues/2561) for UI work.
-- Thanks to translators who helped translate the app. [You can too!](https://losslesscut.app/docs/translation)
-- [Thanks to everyone for supporting](https://mifi.no/thanks/) my open source work 🙌
-
----
-
-Made with ❤️ in [🇳🇴](https://www.youtube.com/watch?v=uQIv8Vo9_Jc)
-
-[More apps by mifi.no](https://mifi.no/)
-
-Follow me on [GitHub](https://github.com/mifi/), [YouTube](https://www.youtube.com/channel/UC6XlvVH63g0H54HSJubURQA), [IG](https://www.instagram.com/mifi.no/), [Twitter](https://twitter.com/mifi_no) for more awesome content!
+- 目前不提供正式安装包或服务器部署。
+- 不要把 Google Drive、R2、S3 或服务器处理视为已经可用的功能。
+- 默认不修改或覆盖源视频；所有输出写入用户明确选择的目标目录。
+- 上游同步只通过 Pull Request 进行，不自动合并。

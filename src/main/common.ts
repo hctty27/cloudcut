@@ -1,2 +1,2 @@
-export const appName = 'LosslessCut';
+export const appName = 'CloudCut';
 export const copyrightYear = 2026;
