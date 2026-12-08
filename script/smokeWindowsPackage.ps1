@@ -22,6 +22,28 @@ function Test-Launch([string]$exe, [string]$label) {
       Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
     if (!$appProcess -or !(Test-Path $log) -or !(Select-String -LiteralPath $log -SimpleMatch 'CloudCut renderer ready' -Quiet)) { throw "$label renderer did not initialize" }
+    $resourcePath = Join-Path (Split-Path $appProcess.Path) 'resources'
+    if ($label -eq 'portable') {
+      # Reopen the same portable executable with the same profile. The second
+      # Electron instance exits; its launcher must not remove the first one's tools.
+      $second = Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=`"$profile`"", "--config-dir=`"$profile`"", '--disable-networking') -PassThru
+      if (!$second.WaitForExit(60000)) { throw 'Duplicate portable launch did not exit' }
+      if ($second.ExitCode -ne 0) { throw 'Duplicate portable launch failed' }
+      $appProcess.Refresh()
+      if ($appProcess.HasExited) { throw 'First portable instance exited' }
+    }
+    foreach ($name in @('ffmpeg.exe', 'ffprobe.exe')) {
+      $tool = Join-Path $resourcePath $name
+      if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw "$label missing $name after launch" }
+      & $tool -hide_banner -version | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "$label cannot run $name" }
+    }
+    $sample = Join-Path $profile 'smoke.mp4'
+    & (Join-Path $resourcePath 'ffmpeg.exe') -v error -f lavfi -i 'testsrc2=size=160x120:rate=10' -t 1 -c:v libx264 -pix_fmt yuv420p $sample
+    if ($LASTEXITCODE -ne 0) { throw "$label media generation failed" }
+    & (Join-Path $resourcePath 'ffprobe.exe') -v error -show_format -show_streams -of json $sample | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "$label media probe failed" }
+    Write-Output "$label bundled media tools passed after launch"
     $settings = Get-Content (Join-Path $profile 'config.json') -Raw | ConvertFrom-Json
     if ($settings.language -ne 'zh-CN') { throw "$label default language mismatch" }
     $null = $appProcess.CloseMainWindow()

@@ -536,7 +536,8 @@
       "deleteAppDataOnUninstall": false
     },
     "portable": {
-      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}"
+      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}",
+      "unpackDirName": false
     },
     "publish": {
       "provider": "github",
