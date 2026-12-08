@@ -1,17 +1,23 @@
 # CloudCut v1.0.0 release preparation
 
+## Current status (2026-12-08)
+
+截至 2026-12-08：版本 `1.0.0`，Tag `cloudcut-v1.0.0` 固定于 `1e039dc751a4bcdc32de2d5a68d4e7d620a1b39e`；[Windows 正式打包](https://github.com/hctty27/cloudcut/actions/runs/48024057327) 已触发，最后核查时仍在运行。工作流成功后仅创建维护者可见的 Release 草稿，尚未公开发行。
+
+[master Test](https://github.com/hctty27/cloudcut/actions/runs/48021081470) 与 [FFmpeg 9.1 候选 Windows CI](https://github.com/hctty27/cloudcut/actions/runs/48017946778) passed. PRs #3–#8 are merged. Windows x64 uses FFmpeg 9.1 for personal use; public distribution remains blocked. Historical records below describe earlier stages, not current status.
+
 ## Scope
 
 P4 remote processing and P5 batch cutting/frame extraction are deferred, not required for v1.0.0. CloudCut remains a Windows-first, local LosslessCut-derived cloud media editor. No server deployment.
 
-P3 remains a separate PR until the actual Google Drive streaming playback/seek acceptance is confirmed. Local download, cancel, edit/export, D-drive locations, write consent, upload and restart/resume have been user-tested. Do not label any missing acceptance as passed.
+P3 PR #3 has merged after the maintainer reported that preview and editing work. Local download, cancel, edit/export, D-drive locations, write consent, upload and restart/resume have been user-tested. Do not label any missing acceptance as passed.
 
 ## Windows packaging
 
 - Build on Windows x64: `yarn install --immutable`, `yarn download-ffmpeg-win32-x64`, `yarn check`, `yarn pack-win`.
 - NSIS installer: CloudCut-Setup-VERSION-x64.exe, per-user by default, installation directory selectable; uninstall preserves app data.
 - Portable executable: CloudCut-Portable-VERSION-x64.exe. No installation required; configuration and credentials remain in the OS profile, not the portable executable. Portable updates are manual.
-- Windows packaging builds test artifacts with update metadata, blockmap, licenses and SHA256SUMS. The build job has read-only repository permission. A separate manual draft job requires an existing stable-version tag pointing to the exact master commit and matching package version. It creates a draft only, never a public release or tag. No draft has been created yet.
+- Windows packaging builds test artifacts with update metadata, blockmap, licenses and SHA256SUMS. The build job has read-only repository permission. A separate manual draft job requires an existing stable-version tag pointing to the exact master commit and matching package version. It creates a draft only, never a public release or tag. The tag exists and the workflow was dispatched; draft generation is not yet verified.
 - Verify the FFmpeg/FFprobe binaries via afterPack, run offline launch and a local export smoke test. Test installation, removal, portable launch, and Windows Defender/SmartScreen behavior. Never test against an existing working profile without consent.
 
 ## Updates
@@ -29,9 +35,11 @@ NSIS update integration pins electron-updater 6.8.12, uses the public hctty27/cl
 - Before distribution, confirm Google OAuth restricted-scope verification requirements, privacy policy, and GPL/FFmpeg source obligations. Secure-store behavior and real playback still require acceptance.
 - Publish only after code/signing/update/acceptance gates, release notes approval and version/tag verification. Prepare a GitHub draft release, verify installer, portable, checksums, licenses and update metadata; then publish separately after approval.
 
-The target is v1.0.0; the package version remains 0.1.0 for now. No server deployment, release, or tag in this change.
-\nThe CloudCut privacy policy has been rewritten to document optional Drive access, uploads and local data; private contact channel, deployment and OAuth verification still require review. A release verifier checks asset existence and the installer SHA512 in latest.yml. FFmpeg corresponding-source obligations must still be checked before distribution.\n
-## 2026-12-08 release acceptance update
+The package version is 1.0.0. The tag exists and the draft build is in progress. No server deployment or public release.
+
+The CloudCut privacy policy has been rewritten to document optional Drive access, uploads and local data; private contact channel, deployment and OAuth verification still require review. A release verifier checks asset existence and the installer SHA512 in latest.yml. FFmpeg corresponding-source obligations must still be checked before distribution.
+
+## Historical record: 2026-12-08 release acceptance update
 
 - Production dependency audit identified three Windows command/argument injection advisories in cross-spawn 7.0.6 through execa. Resolved and deduplicated to 7.1.2. Reaudit reported only the lodash.isequal deprecation from electron-updater, not a clean audit exit; retain monitoring. No wholesale upstream architecture changes.
 - Fresh configurations default to zh-CN; existing saved language preferences remain unchanged. Version and signer comparison rules now have focused regression tests. Update installation additionally respects the existing quit-confirmation state, but this is not an exhaustive guard for all editor work.

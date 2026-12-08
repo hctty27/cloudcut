@@ -2,7 +2,7 @@
 
 **CloudCut** 是基于 [LosslessCut](https://github.com/mifi/lossless-cut) 的 Windows 桌面视频编辑器，提供 Google Drive 素材浏览与本地无损剪辑工作流。
 
-> 当前：v1.0.0 发布候选。计划内代码已合并，自动化构建和项目维护者的真机功能测试已通过；正式公开发布仍需完成分发合规检查。不要将候选版视为已发布的正式版。
+> 当前：v1.0.0 个人使用版，代码已合并，Tag 已创建，正式打包已启动。尚未公开发行。
 
 ## 已实现的功能
 
@@ -17,7 +17,9 @@
 
 ## 下载与使用
 
-正式版本将发布在 [GitHub Releases](https://github.com/hctty27/cloudcut/releases)。目前未发布正式 Release；维护者可使用已通过 CI 的候选构建进行测试。
+截至 2026-12-08：版本 `1.0.0`，Tag `cloudcut-v1.0.0` 固定于 `1e039dc751a4bcdc32de2d5a68d4e7d620a1b39e`；[Windows 正式打包](https://github.com/hctty27/cloudcut/actions/runs/48024057327) 已触发，最后核查时仍在运行。工作流成功后仅创建维护者可见的 Release 草稿，尚未公开发行。
+
+维护者登录 GitHub 后可查看 [Release 草稿](https://github.com/hctty27/cloudcut/releases) 或 Actions 产物（成功生成后）。Windows x64 使用固定 FFmpeg 9.1；首版未签名，手动更新。公开分发仍需完成合规核查。
 
 - [Windows 安装与校验说明](docs/cloudcut/windows-installation.md)
 - [Google Drive 授权配置教程](docs/cloudcut/google-drive-setup.md)

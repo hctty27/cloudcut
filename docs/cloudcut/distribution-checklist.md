@@ -1,15 +1,22 @@
 # v1.0.0 公开分发检查清单
 
-状态：未批准公开发布。保留核心代码冻结。发布 Tag 使用 `cloudcut-v1.0.0`，不移动 LosslessCut 历史 Tag。
+截至 2026-12-08：版本 `1.0.0`，Tag `cloudcut-v1.0.0` 固定于 `1e039dc751a4bcdc32de2d5a68d4e7d620a1b39e`；[Windows 正式打包](https://github.com/hctty27/cloudcut/actions/runs/48024057327) 已触发，最后核查时仍在运行。工作流成功后仅创建维护者可见的 Release 草稿，尚未公开发行。
 
-## 候选验收记录
+状态：仅个人使用，未批准公开发布。保留核心代码冻结及 LosslessCut 历史 Tag。
+
+## 当前验收记录
+
+- [master Test](https://github.com/hctty27/cloudcut/actions/runs/48021081470) 与 [FFmpeg 9.1 候选 Windows CI](https://github.com/hctty27/cloudcut/actions/runs/48017946778) 已通过，PR #8 已合并。
+- 最终 Tag 打包和草稿附件仍需核对。
+
+## 历史候选验收记录（FFmpeg 9.0）
 
 - 已通过 CI 的候选代码树：`76e2fcceee68ff16c9701656d67f0f621d7572ee`（master 08184ca 与 PR 4a1e7f5）。
 - [Windows CI](https://github.com/hctty27/cloudcut/actions/runs/48006982471) 与 [master CI](https://github.com/hctty27/cloudcut/actions/runs/48008008115) 通过。
 - [维护者报告的功能验收](https://github.com/hctty27/cloudcut/pull/6#issuecomment-7509491458) 通过；不等同于真实安装升级及签名更新验收。
 - 首版计划未签名，需在下载页和发布说明明确提示。
 
-## FFmpeg 对应源码
+## FFmpeg 对应源码（历史 9.0 溯源）
 
 已查明的来源（不是完整源码包）：
 
@@ -41,9 +48,10 @@
 
 ## Tag 和 Release
 
-- [ ] 审核最终代码及文档，确认最新 CI。
-- [ ] 创建指向批准 master 的独立 Tag `cloudcut-v1.0.0`。
-- [ ] 使用 CloudCut Windows package 工作流（手动输入 draft_version=1.0.0）生成草稿。
+- [x] 确认 Tag 对应 master Test CI 和 FFmpeg 9.1 候选 Windows CI 通过。
+- [x] 创建独立 Tag `cloudcut-v1.0.0`。
+- [x] 触发 CloudCut Windows package 工作流（draft_version=1.0.0）。
+- [ ] 确认最终打包成功并生成草稿。
 - [ ] 核对安装版、便携版、更新元数据、源码归档、许可证、校验和和发布说明。
 - [ ] 所有阻塞项完成后再公开发布。
 
@@ -55,6 +63,6 @@
 
 仍需完整第三方源码缓存、候选构建脚本对应关系以及许可证兼容性审查；上游 download.sh 可按固定脚本归档依赖，但历史缓存已过期，必须核实每项来源是否固定且可恢复，不能用重下载结果冒充原历史缓存。当前未批准公开发布。
 
-## FFmpeg 9.1 isolated candidate — not approved for merge or release
+## FFmpeg 9.1 — Windows x64 个人使用版已合并，未批准公开分发
 
-The prior historical build's original logs and source cache have expired. This experimental branch tests a fresh Windows x64-only binary from the immutable [2026-12-07 release](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-07-13-42). Other platforms retain their existing binaries. Archive SHA256 `e4ef450ba028007f3d688ebe7af327ba60d2e9904519a33654e811f3e00fc27a` independently verified. FFmpeg source `79619c55e3882426a7e511c5e41186c4ba3b2e12`, build scripts `451e14d68f79cb7aa7916ff7f50961fc306ffb1f`, original GPLv3 license unchanged. Main source and scripts downloaded and hashed. Original [download-cache artifact 16059010960](https://github.com/FFmpeg-Builds/FFmpeg-Builds/actions/runs/47817122517/artifacts/16059010960) is 2257452027 bytes; connector's 512 MiB download limit prevents retrieval, and the storage host is not authenticated. Obtain original cache via an authorized GitHub session, inspect all build-time inputs and establish correspondence before approval. Re-run Windows CI and interactive preview/edit/export compatibility tests; current branch is candidate only. Do not merge or publish while provenance, acceptance, and public distribution gates remain open.
+The prior historical build's original logs and source cache have expired. The merged Windows x64 configuration uses a fresh binary from the immutable [2026-12-07 release](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-07-13-42). Other platforms retain their existing binaries. Archive SHA256 `e4ef450ba028007f3d688ebe7af327ba60d2e9904519a33654e811f3e00fc27a` independently verified. FFmpeg source `79619c55e3882426a7e511c5e41186c4ba3b2e12`, build scripts `451e14d68f79cb7aa7916ff7f50961fc306ffb1f`, original GPLv3 license unchanged. Main source and scripts downloaded and hashed. Original [download-cache artifact 16059010960](https://github.com/FFmpeg-Builds/FFmpeg-Builds/actions/runs/47817122517/artifacts/16059010960) is 2257452027 bytes; connector's 512 MiB download limit prevents retrieval, and the storage host is not authenticated. The maintainer reported downloading the original cache and successful functional testing. Its complete contents and correspondence have not been independently verified. Windows candidate CI passed and PR #8 merged for personal use only; public binary distribution remains blocked until provenance and other distribution gates are satisfied.
