@@ -1,5 +1,7 @@
 # CloudCut 路线图
 
+截至 2026-12-08：版本 `1.0.0`，Tag `cloudcut-v1.0.0` 固定于 `1e039dc751a4bcdc32de2d5a68d4e7d620a1b39e`；[Windows 正式打包](https://github.com/hctty27/cloudcut/actions/runs/48024057327) 已触发，最后核查时仍在运行。工作流成功后仅创建维护者可见的 Release 草稿，尚未公开发行。
+
 ## P0：Fork 与上游审计
 
 - [x] 创建公开 Fork `hctty27/cloudcut`。
@@ -30,13 +32,13 @@
 
 说明：P2 目前完成代码与本地质量门禁；真实 Google OAuth 端到端验证需要 CloudCut 自己的 Desktop Client ID。
 
-## P3：本机处理
+## P3：本机处理（PR #3 已合并）
 
-- 本机缓存管理和磁盘配额。
-- FFprobe 元数据读取。
-- 本机 FFmpeg 处理。
-- 上传结果与失败重试。
-- 缓存清理和源文件保护。
+- [x] 本机缓存管理和磁盘配额。
+- [x] FFprobe 元数据读取。
+- [x] 本机 FFmpeg 处理。
+- [x] 上传结果与失败重试。
+- [x] 缓存清理和源文件保护。
 
 ## P4：服务器处理（暂缓）
 
@@ -52,8 +54,11 @@
 - [x] Windows x64 NSIS 安装包与便携版构建、托管 CI 冒烟测试，PR #4 已合并。
 - [ ] 最终 v1.0.0 真机安装、升级、便携版重复启动验收。
 - [ ] GitHub 更新检查、签名及自动更新验证。
-- [ ] 必要安全加固、完整 CI 与中文界面验收；完整 Electron 隔离及 Remote API 重构暂缓，保留上游兼容性并记录剩余风险。
+- [x] 必要安全加固、中文默认配置与自动化 CI；完整 Electron 隔离及 Remote API 重构暂缓，保留上游兼容性并记录剩余风险。
 - [ ] OAuth 公开分发合规、许可证及发布材料。
-- [ ] v1.0.0 草稿发布与验收，批准后正式发布。
+- [x] 版本 1.0.0、独立 Tag、FFmpeg 9.1 个人使用配置合并（PR #5–#8）。
+- [x] 已触发正式 Windows 草稿打包。
+- [ ] 核对最终打包及草稿附件。
+- [ ] 如未来需要公开发行，完成分发合规并单独批准。
 
 详见 [P6 release preparation](p6-release-prep.md)。不部署服务器。
