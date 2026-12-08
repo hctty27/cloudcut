@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FaPlay, FaVideo } from 'react-icons/fa';
+import { FaPlay } from 'react-icons/fa';
 
 import type { GoogleDriveFile } from '../../../common/cloud/googleDrive.js';
 import Button from '../components/Button';
@@ -29,7 +29,6 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
   const [selectedId, setSelectedId] = useState<string>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'name' | 'size' | 'duration'>('name');
-  const [showThumbnails, setShowThumbnails] = useState(true);
   const [preview, setPreview] = useState<{ name: string, url: string }>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
@@ -137,7 +136,6 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
           <option value="size">{t('Cloud sort size')}</option>
           <option value="duration">{t('Cloud sort duration')}</option>
         </select>
-        <label htmlFor="cloud-sidebar-thumbnails"><input id="cloud-sidebar-thumbnails" type="checkbox" checked={showThumbnails} onChange={(event) => setShowThumbnails(event.target.checked)} /> {t('Show cloud thumbnails')}</label>
       </div>
       <div style={{ display: 'flex', gap: '.4em', marginBottom: '.5em' }}>
         <Button disabled={disabled || Boolean(activeId) || previewLoading || preview != null || currentIndex <= 0} onClick={() => jump(-1, true)}>{t('Previous cloud video')}</Button>
@@ -163,20 +161,17 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
         if (activeId === file.id) label = t('Loading…');
         return (
           <div key={file.id} style={{ marginBottom: '.35em', padding: '.35em', borderRadius: 5, background: isCurrent || isSelected ? 'var(--accent-a3)' : 'var(--gray-a2)' }}>
-            {showThumbnails && (
-              <div style={{ position: 'relative' }}>
-                <CloudThumbnail fileId={file.id} queue={thumbnailQueue} />
-                {duration && <span style={{ position: 'absolute', right: '.3em', bottom: '.3em', padding: '.15em .3em', color: 'white', background: '#000b', borderRadius: 3, fontSize: '.8em' }}>{duration}</span>}
-                <button type="button" aria-label={t('Preview cloud video')} title={t('Preview cloud video')} disabled={unavailable} onClick={() => previewFile(file).catch(() => undefined)} style={{ position: 'absolute', inset: 0, margin: 'auto', width: '2.5em', height: '2.5em', borderRadius: '50%', border: 0, background: '#000a', color: 'white', cursor: 'pointer' }}><FaPlay /></button>
-              </div>
-            )}
+            <div style={{ position: 'relative' }}>
+              <CloudThumbnail fileId={file.id} queue={thumbnailQueue} />
+              {duration && <span style={{ position: 'absolute', right: '.3em', bottom: '.3em', padding: '.15em .3em', color: 'white', background: '#000b', borderRadius: 3, fontSize: '.8em' }}>{duration}</span>}
+              <button type="button" aria-label={t('Preview cloud video')} title={t('Preview cloud video')} disabled={unavailable} onClick={() => previewFile(file).catch(() => undefined)} style={{ position: 'absolute', inset: 0, margin: 'auto', width: '2.5em', height: '2.5em', borderRadius: '50%', border: 0, background: '#000a', color: 'white', cursor: 'pointer' }}><FaPlay /></button>
+            </div>
             <button type="button" aria-pressed={isSelected} disabled={unavailable} onClick={() => setSelectedId(file.id)} onDoubleClick={() => openFile(file).catch(() => undefined)} title={file.name} style={{ display: 'block', width: '100%', border: 0, background: 'transparent', color: 'var(--gray-12)', textAlign: 'left', padding: '.35em 0', cursor: 'pointer', overflow: 'hidden' }}>
-              <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{!showThumbnails && <FaVideo />} {file.name}</div>
+              <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{file.name}</div>
               <div style={{ fontSize: '.8em', color: 'var(--gray-11)' }}>{[size, duration].filter(Boolean).join(' · ')}</div>
               <div style={{ fontSize: '.8em', color: 'var(--gray-11)' }}>{label}</div>
             </button>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.3em' }}>
-              {!showThumbnails && <Button disabled={unavailable} onClick={() => previewFile(file).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
               <Button disabled={unavailable} onClick={() => openFile(file).catch(() => undefined)}>{t('Open video for editing')}</Button>
             </div>
           </div>
