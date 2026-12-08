@@ -1,0 +1,63 @@
+import { createWriteStream } from 'node:fs';
+import { mkdir, mkdtemp, readdir, lstat, statfs, rename, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createHash } from 'node:crypto';
+
+import { getCacheFileName, CACHE_LIMIT_BYTES } from '../../common/cloud/mediaCache.js';
+
+async function directoryBytes(path: string): Promise<number> {
+  const entries = await readdir(path, { withFileTypes: true });
+  let size = 0;
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const child = join(path, entry.name);
+    size += entry.isDirectory() ? await directoryBytes(child) : (await lstat(child)).size;
+  }
+  return size;
+}
+
+export default async function cacheMedia({ root, name, size, md5, response }: {
+  root: string,
+  name: string,
+  size: number,
+  md5?: string | undefined,
+  response: () => Promise<Response>,
+}) {
+  await mkdir(root, { recursive: true });
+  if (!Number.isSafeInteger(size) || size <= 0 || size > CACHE_LIMIT_BYTES) throw new Error('Invalid or oversized cloud video.');
+  if (await directoryBytes(root) + size > CACHE_LIMIT_BYTES) throw new Error('CloudCut cache limit reached. Free space in the cache folder after closing media.');
+  const disk = await statfs(root);
+  if (disk.bavail * disk.bsize < size + 1024 ** 3) throw new Error('Not enough free disk space for the cloud video.');
+  const directory = await mkdtemp(join(root, 'media-'));
+  const destination = join(directory, getCacheFileName(name));
+  const temporary = join(directory, 'download.part');
+  let received = 0;
+  const hash = createHash('md5');
+  try {
+    const res = await response();
+    if (!res.ok || !res.body) {
+      await res.body?.cancel();
+      throw new Error(`Google Drive download failed (${res.status}).`);
+    }
+    const limiter = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        received += chunk.length;
+        if (received > size) {
+          callback(new Error('Cloud video exceeds its expected size.'));
+          return;
+        }
+        hash.update(chunk);
+        callback(null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(res.body), limiter, createWriteStream(temporary, { flags: 'wx' }));
+    if (received !== size || (md5 && hash.digest('hex') !== md5.toLowerCase())) throw new Error('Cloud video download failed integrity verification.');
+    await rename(temporary, destination);
+    return destination;
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true });
+    throw error;
+  }
+}

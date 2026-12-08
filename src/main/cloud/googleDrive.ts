@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
+import cacheMedia from './mediaCache.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
   GOOGLE_DRIVE_READONLY_SCOPE,
@@ -130,6 +131,8 @@ export default class GoogleDriveService {
 
   private connectionPromise: Promise<GoogleDriveStatus> | undefined;
 
+  private downloading = false;
+
   async setClientId(value: unknown) {
     if (this.connectionPromise) throw new Error('Google Drive authorization is already in progress.');
     const clientId = googleDriveClientIdSchema.parse(value);
@@ -186,6 +189,28 @@ export default class GoogleDriveService {
     await GoogleDriveService.clearTokenVault();
     const clientId = configStore.get('googleDriveClientId');
     return { configured: Boolean(clientId), ...(clientId && { clientId }), connected: false };
+  }
+
+  async downloadVideo(value: unknown) {
+    const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
+    if (this.downloading) throw new Error('A cloud download is already running.');
+    this.downloading = true;
+    try {
+      const accessToken = await this.requireAccessToken();
+      const path = `/files/${encodeURIComponent(id)}`;
+      const params = new URLSearchParams({ fields: 'id,name,mimeType,size,md5Checksum,capabilities(canDownload)', supportsAllDrives: 'true' });
+      const metadata = z.object({ name: z.string(), mimeType: z.string(), size: z.string(), md5Checksum: z.string().optional(), capabilities: z.object({ canDownload: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`${path}?${params.toString()}`, accessToken));
+      if (!metadata.mimeType.startsWith('video/') || !metadata.capabilities.canDownload) throw new Error('Only downloadable video files can be opened.');
+      return await cacheMedia({
+        root: join(dirname(configStore.getConfigPath()), 'cloudcut-media-cache'),
+        name: metadata.name,
+        size: Number(metadata.size),
+        md5: metadata.md5Checksum,
+        response: async () => fetch(`${DRIVE_API}${path}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(60 * 60 * 1000) }),
+      });
+    } finally {
+      this.downloading = false;
+    }
   }
 
   async listSharedDrives(): Promise<GoogleSharedDrive[]> {

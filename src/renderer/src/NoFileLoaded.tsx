@@ -45,10 +45,11 @@ const dropzoneStyle: MotionStyle = {
   borderColor: 'var(--gray-3)',
 };
 
-function NoFileLoaded({ mifiLink, currentCutSeg, onClick, darkMode, keyBindingByAction }: {
+function NoFileLoaded({ mifiLink, currentCutSeg, onClick, onOpenCloudFile, darkMode, keyBindingByAction }: {
   mifiLink: unknown,
   currentCutSeg: StateSegment | undefined,
   onClick: () => void,
+  onOpenCloudFile: (path: string) => Promise<void>,
   darkMode?: boolean,
   keyBindingByAction: Record<string, KeyBinding>,
 }) {
@@ -99,7 +100,7 @@ function NoFileLoaded({ mifiLink, currentCutSeg, onClick, darkMode, keyBindingBy
           </div>
         ) : undefined}
       </motion.div>
-      <GoogleDriveBrowser open={googleDriveOpen} onOpenChange={setGoogleDriveOpen} />
+      <GoogleDriveBrowser open={googleDriveOpen} onOpenChange={setGoogleDriveOpen} onOpenCloudFile={onOpenCloudFile} />
     </>
   );
 }

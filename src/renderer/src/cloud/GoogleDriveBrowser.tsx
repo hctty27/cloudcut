@@ -44,9 +44,10 @@ function formatDuration(value: string | undefined) {
     : `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
-function GoogleDriveBrowser({ open, onOpenChange }: {
+function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenCloudFile: (path: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<GoogleDriveStatus>();
@@ -62,6 +63,8 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
   const [selectedFile, setSelectedFile] = useState<GoogleDriveFile>();
   const [loading, setLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [videosOnly, setVideosOnly] = useState(true);
   const [error, setError] = useState<string>();
 
   const loadFiles = useCallback(async (
@@ -193,8 +196,22 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     loadFiles(currentFolderId, selectedDriveId || undefined, query.trim(), nextPageToken, true).catch(() => undefined);
   }, [currentFolderId, loadFiles, nextPageToken, query, selectedDriveId]);
 
+  const openVideo = useCallback(async (file: GoogleDriveFile) => {
+    setDownloading(true);
+    setError(undefined);
+    try {
+      const path = await mainApi.downloadGoogleDriveVideo(file.id);
+      onOpenChange(false);
+      await onOpenCloudFile(path);
+    } catch (downloadError) {
+      setError(getErrorMessage(downloadError));
+    } finally {
+      setDownloading(false);
+    }
+  }, [onOpenChange, onOpenCloudFile]);
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading) onOpenChange(nextOpen); }}>
       <Dialog.Portal>
         <Dialog.Overlay />
         <Dialog.Content style={{ width: 'min(900px, calc(100vw - 2rem))', maxHeight: '85vh', overflow: 'auto' }}>
@@ -247,7 +264,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
               <div style={{ display: 'flex', alignItems: 'center', gap: '.7em', flexWrap: 'wrap' }}>
                 <strong>{status.user?.emailAddress ?? t('Google Drive connected')}</strong>
                 <span style={{ flex: 1 }} />
-                <Button disabled={loading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
+                <Button disabled={loading || downloading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
               <div style={{ display: 'flex', gap: '.6em', flexWrap: 'wrap' }}>
@@ -288,10 +305,12 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                 ))}
               </div>
 
+              <label htmlFor="cloud-videos-only"><input id="cloud-videos-only" type="checkbox" checked={videosOnly} onChange={(event) => setVideosOnly(event.target.checked)} /> {t('Videos only (keep folders)')}</label>
+              {downloading && <p role="status">{t('Downloading video to local cache. Please keep this window open.')}</p>}
               <div style={{ minHeight: '15em', maxHeight: '38vh', overflow: 'auto', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
                 {loading && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('Loading…')}</div>}
                 {!loading && files.length === 0 && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('This folder is empty.')}</div>}
-                {files.map((file) => {
+                {files.filter((file) => !videosOnly || file.mimeType.startsWith('video/') || file.mimeType === 'application/vnd.google-apps.folder').map((file) => {
                   const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
                   const isSelected = selectedFile?.id === file.id;
                   let FileIcon = FaFile;
@@ -301,7 +320,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                     <button
                       key={file.id}
                       type="button"
-                      disabled={loading}
+                      disabled={loading || downloading}
                       onClick={() => (isFolder ? openFolder(file) : setSelectedFile(file))}
                       style={{
                         display: 'flex',
@@ -326,11 +345,12 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '.5em' }}>
-                {nextPageToken && <Button disabled={loading} onClick={loadMore}>{t('Load more')}</Button>}
+                {nextPageToken && <Button disabled={loading || downloading} onClick={loadMore}>{t('Load more')}</Button>}
                 <span style={{ flex: 1 }} />
                 {selectedFile && (
                   <>
                     <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
                     {selectedFile.webViewLink && (
                       <Button onClick={() => mainApi.openExternal(selectedFile.webViewLink!)}>{t('Open in Drive')}</Button>
                     )}
@@ -346,7 +366,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                   {formatDuration(selectedFile.videoMediaMetadata?.durationMillis) && <div>{t('Duration')}: {formatDuration(selectedFile.videoMediaMetadata?.durationMillis)}</div>}
                   {selectedFile.modifiedTime && <div>{t('Modified')}: {new Date(selectedFile.modifiedTime).toLocaleString()}</div>}
                   <div style={{ marginTop: '.5em', color: 'var(--gray-11)' }}>
-                    {t('Cloud file selection is available now. Managed local caching and editing will be added in P3.')}
+                    {t('Videos are downloaded automatically into a bounded local cache before editing. Source files on Google Drive remain unchanged.')}
                   </div>
                 </div>
               )}

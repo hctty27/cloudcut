@@ -480,6 +480,7 @@ const remoteApi = {
   disconnectGoogleDrive: () => googleDriveService.disconnect(),
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
+  downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
   pathExists,
   downloadMediaUrl,
   fileTypeFromFile,
