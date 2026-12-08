@@ -155,13 +155,14 @@ export function useDialog() {
             <Dialog.Title>{t('Success!')}</Dialog.Title>
 
             {children}
+            <p style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{filePath}</p>
 
             <Dialog.ButtonRow>
               <Dialog.Close asChild>
                 <DialogButton>{t('Close')}</DialogButton>
               </Dialog.Close>
 
-              <DialogButton primary onClick={handleConfirmClick}>{t('Show')}</DialogButton>
+              <DialogButton primary onClick={handleConfirmClick}>{t('Open file location')}</DialogButton>
             </Dialog.ButtonRow>
           </Dialog.Content>
         );

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 import cacheMedia, { isUserDownloadCancellation } from './mediaCache.js';
@@ -35,6 +35,7 @@ describe('streamed local cache', () => {
     const body = 'video bytes';
     const md5 = createHash('md5').update(body).digest('hex');
     const file = await cacheMedia({ root, name: 'video.mp4', size: body.length, md5, response: async () => new Response(body) });
+    expect(basename(file)).toBe('video.mp4');
     await expect(readFile(file, 'utf8')).resolves.toBe(body);
   });
 

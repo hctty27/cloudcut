@@ -365,6 +365,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
             {cacheSettings && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '.5em', padding: '.7em', marginTop: '.5em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
                 <span>{t('Cache usage')}: {formatSize(String(cacheSettings.usedBytes))}</span>
+                <span style={{ overflowWrap: 'anywhere' }}>{cacheSettings.cachePath}</span>
                 <label htmlFor="cloud-cache-limit">{t('Cache limit (GiB)')}</label>
                 <input id="cloud-cache-limit" type="number" min={1} max={1024} step={1} value={cacheSettings.limitGiB} onChange={(event) => setCacheSettings({ ...cacheSettings, limitGiB: Number(event.target.value) })} />
                 <label htmlFor="cloud-cache-auto-trim"><input id="cloud-cache-auto-trim" type="checkbox" checked={cacheSettings.autoTrim} onChange={(event) => setCacheSettings({ ...cacheSettings, autoTrim: event.target.checked })} /> {t('Trim cache on next clean launches')}</label>

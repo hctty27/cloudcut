@@ -12,7 +12,7 @@ import uploadDriveFile from './driveUpload.js';
 import { readUploadLedger, saveUploadLedger } from './pendingUpload.js';
 import { completeUpload } from './uploadLedger.js';
 import type { UploadLedger } from './uploadLedger.js';
-import { CACHE_DIRECTORY, EXPORT_DIRECTORY, isManagedCacheSource } from '../../common/cloud/mediaCache.js';
+import { getCloudCacheRoot, getManagedCloudExportDirectory } from './mediaLocations.js';
 import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
@@ -389,10 +389,8 @@ export default class GoogleDriveService {
   async offerExportUpload(value: unknown) {
     if (!configStore.get('cloudOfferExportUpload')) return;
     const { sourcePath, paths } = z.object({ sourcePath: z.string(), paths: z.array(z.string()).min(1).max(100) }).strict().parse(value);
-    const directory = dirname(sourcePath);
-    const base = dirname(configStore.getConfigPath());
-    if (!isManagedCacheSource(basename(dirname(directory)), basename(directory), basename(sourcePath)) || dirname(directory) !== join(base, CACHE_DIRECTORY)) return;
-    const exportDirectory = join(base, EXPORT_DIRECTORY, basename(directory));
+    const exportDirectory = getManagedCloudExportDirectory(sourcePath);
+    if (!exportDirectory) return;
     const canonicalDirectory = await realpath(exportDirectory);
     if (canonicalDirectory !== exportDirectory) throw new Error('Unexpected cloud export directory.');
     for (const path of paths) {
@@ -444,9 +442,8 @@ export default class GoogleDriveService {
       const params = new URLSearchParams({ fields: 'id,name,mimeType,size,md5Checksum,capabilities(canDownload)', supportsAllDrives: 'true' });
       const metadata = z.object({ name: z.string(), mimeType: z.string(), size: z.string(), md5Checksum: z.string().optional(), capabilities: z.object({ canDownload: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`${path}?${params.toString()}`, accessToken));
       if (!metadata.mimeType.startsWith('video/') || !metadata.capabilities.canDownload) throw new Error('Only downloadable video files can be opened.');
-      const base = dirname(configStore.getConfigPath());
       const cachedPath = await cacheMedia({
-        root: join(base, CACHE_DIRECTORY),
+        root: getCloudCacheRoot(),
         fileId: id,
         limitBytes: configStore.get('cloudCacheLimitGiB') * 1024 ** 3,
         name: metadata.name,
@@ -456,7 +453,9 @@ export default class GoogleDriveService {
         onProgress: (received, total) => { this.downloadProgress = { ...this.downloadProgress, received, total }; },
         response: async () => fetch(`${DRIVE_API}${path}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60 * 60 * 1000)]) }),
       });
-      await mkdir(join(base, EXPORT_DIRECTORY, basename(dirname(cachedPath))), { recursive: true });
+      const exportDirectory = getManagedCloudExportDirectory(cachedPath);
+      if (!exportDirectory) throw new Error('Invalid managed cloud source path.');
+      await mkdir(exportDirectory, { recursive: true });
       controller.signal.throwIfAborted();
       return cachedPath;
     } catch (error) {

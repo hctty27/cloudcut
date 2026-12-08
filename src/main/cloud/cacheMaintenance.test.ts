@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 import { pruneCache } from './cacheMaintenance.js';
 
@@ -36,6 +37,23 @@ describe('cloud cache startup maintenance', () => {
     expect(result).toStrictEqual({ removed: 1, remainingBytes: 5 });
     await expect(readdir(old.dir)).rejects.toThrow(/ENOENT/);
     await expect(readFile(recent.path, 'utf8')).resolves.toBe('video');
+  });
+
+  it('cleans only named v3 files whose names match their cache directory', async () => {
+    const root = await createRoot();
+    const name = 'DJI_001.mp4';
+    const hash = createHash('sha256').update(name).digest('hex').slice(0, 16);
+    const dir = join(root, `media-v3-${'a'.repeat(64)}-${hash}-abc123`);
+    await mkdir(dir);
+    const path = join(dir, name);
+    await writeFile(path, 'video');
+    const other = join(root, `media-v3-${'a'.repeat(64)}-${hash}-def456`, 'other.mp4');
+    await mkdir(dirname(other));
+    await writeFile(other, 'other');
+    const result = await pruneCache(root, 0);
+    expect(result.removed).toBe(1);
+    await expect(readFile(other, 'utf8')).resolves.toBe('other');
+    await expect(readFile(path, 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
   it('keeps legacy entries and directories containing other files', async () => {

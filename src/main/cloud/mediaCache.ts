@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
 
 import { cacheDirectoryBytes } from './cacheMaintenance.js';
-import { getCacheFileName, CACHE_LIMIT_BYTES } from '../../common/cloud/mediaCache.js';
+import { getNamedCacheFileName, CACHE_LIMIT_BYTES } from '../../common/cloud/mediaCache.js';
 
 async function findReusableSource(root: string, prefix: string, fileName: string, size: number, md5: string, signal?: AbortSignal) {
   const entries = await readdir(root, { withFileTypes: true });
@@ -49,10 +49,11 @@ export default async function cacheMedia({ root, name, size, md5, fileId, respon
   const rootInfo = await lstat(root);
   if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('Invalid cloud cache directory.');
   if (!Number.isSafeInteger(size) || size <= 0 || size > limitBytes) throw new Error('Invalid or oversized cloud video.');
-  const fileName = getCacheFileName(name);
+  const fileName = getNamedCacheFileName(name);
   const canReuse = fileId != null && md5 != null && /^[a-f0-9]{32}$/i.test(md5);
   const key = createHash('sha256').update(JSON.stringify([fileId, md5, size, name])).digest('hex');
-  const prefix = `media-v2-${key}-`;
+  const nameHash = createHash('sha256').update(fileName).digest('hex').slice(0, 16);
+  const prefix = `media-v3-${key}-${nameHash}-`;
   if (canReuse) {
     const existing = await findReusableSource(root, prefix, fileName, size, md5, signal);
     signal?.throwIfAborted();

@@ -1,9 +1,8 @@
 import { lstat, mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
-import { CACHE_DIRECTORY } from '../../common/cloud/mediaCache.js';
+import { getCloudCacheRoot } from './mediaLocations.js';
 import { cacheDirectoryBytes, pruneCache } from './cacheMaintenance.js';
 
 const preferencesSchema = z.object({
@@ -21,7 +20,7 @@ function preferences() {
 }
 
 async function rootDirectory() {
-  const root = join(dirname(configStore.getConfigPath()), CACHE_DIRECTORY);
+  const root = getCloudCacheRoot();
   await mkdir(root, { recursive: true });
   const info = await lstat(root);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Invalid cloud cache directory.');
@@ -29,7 +28,8 @@ async function rootDirectory() {
 }
 
 export async function getCloudCacheSettings() {
-  return { ...preferences(), usedBytes: await cacheDirectoryBytes(await rootDirectory()) };
+  const root = await rootDirectory();
+  return { ...preferences(), cachePath: root, usedBytes: await cacheDirectoryBytes(root) };
 }
 
 export async function setCloudCacheSettings(value: unknown) {

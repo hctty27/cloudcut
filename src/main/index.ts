@@ -43,6 +43,7 @@ import * as compatPlayer from './compatPlayer.js';
 import { downloadMediaUrl } from './ffmpeg.js';
 import { hasDisabledNetworking, setDisableNetworking } from './networking.js';
 import GoogleDriveService from './cloud/googleDrive.js';
+import { getManagedCloudExportDirectory } from './cloud/mediaLocations.js';
 import { getCloudCacheSettings, setCloudCacheSettings, maintainCloudCacheAtStartup } from './cloud/cacheSettings.js';
 
 const googleDriveService = new GoogleDriveService();
@@ -536,6 +537,7 @@ export type RemoteRpcApi = {
 
 // using @electron/remote
 const remoteApiLegacy = {
+  getManagedCloudExportDirectory,
   ffmpeg,
   i18n: i18nCommon,
   compatPlayer,

@@ -1203,5 +1203,6 @@
   "Destination permission will be checked before upload.": "上传前将检查目标目录权限。",
   "Pending files": "待上传文件数",
   "Forget pending upload queue": "清除本地上传队列",
-  "Upload history": "上传历史"
+  "Upload history": "上传历史",
+  "Open file location": "打开文件所在目录"
 }

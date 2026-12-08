@@ -1,5 +1,6 @@
 import { lstat, readdir, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 import { CACHE_DIRECTORY, isManagedCacheSource } from '../../common/cloud/mediaCache.js';
 
@@ -27,6 +28,7 @@ export async function pruneCache(root: string, targetBytes: number) {
     const children = await readdir(directory, { withFileTypes: true });
     const [child] = children;
     if (children.length !== 1 || !child?.isFile() || child.isSymbolicLink() || !isManagedCacheSource(CACHE_DIRECTORY, entry.name, child.name)) continue;
+    if (entry.name.startsWith('media-v3-') && entry.name.split('-', 4)[3] !== createHash('sha256').update(child.name).digest('hex').slice(0, 16)) continue;
     const source = await lstat(join(directory, child.name));
     if (!source.isFile() || source.isSymbolicLink()) continue;
     candidates.push({ directory, name: child.name, size: source.size, timestamp: Math.max(source.mtimeMs, source.atimeMs) });
