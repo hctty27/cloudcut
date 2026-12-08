@@ -180,17 +180,23 @@ function App() {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [cloudDialog, setCloudDialog] = useState<'settings' | 'file' | 'folder'>();
   const [cloudFolder, setCloudFolder] = useState<{ name: string, files: GoogleDriveFile[] }>();
+  const [cloudFolderBusy, setCloudFolderBusy] = useState(false);
+  const [cloudFolderRevision, setCloudFolderRevision] = useState(0);
+  const openCloudFolder = useCallback((folder: { name: string, files: GoogleDriveFile[] }) => {
+    setCloudFolder(folder);
+    setCloudFolderRevision((previous) => previous + 1);
+  }, []);
 
   useEffect(() => {
-    const openCloudFileDialog = () => setCloudDialog('file');
-    const openCloudFolderDialog = () => setCloudDialog('folder');
+    const openCloudFileDialog = () => { if (!cloudFolderBusy) setCloudDialog('file'); };
+    const openCloudFolderDialog = () => { if (!cloudFolderBusy) setCloudDialog('folder'); };
     ipcRenderer.on('openCloudFileDialog', openCloudFileDialog);
     ipcRenderer.on('openCloudFolderDialog', openCloudFolderDialog);
     return () => {
       ipcRenderer.off('openCloudFileDialog', openCloudFileDialog);
       ipcRenderer.off('openCloudFolderDialog', openCloudFolderDialog);
     };
-  }, []);
+  }, [cloudFolderBusy]);
   const [tunerVisible, setTunerVisible] = useState<TunerType>();
   const [keyboardShortcutsVisible, setKeyboardShortcutsVisible] = useState(false);
   const [mifiLink, setMifiLink] = useState<unknown>();
@@ -2588,7 +2594,7 @@ function App() {
                 />
 
                 <div style={{ flexGrow: 1, display: 'flex', overflowY: 'hidden' }}>
-                  {cloudFolder && <CloudFolderPanel folder={cloudFolder} onClose={() => setCloudFolder(undefined)} onOpenFile={async (path) => userOpenFiles([path])} />}
+                  {cloudFolder && <CloudFolderPanel key={cloudFolderRevision} folder={cloudFolder} currentPath={filePath} disabled={Boolean(working) || cloudDialog != null} onBusyChange={setCloudFolderBusy} onClose={() => setCloudFolder(undefined)} onOpenFile={batchOpenSingleFile} />}
                   <AnimatePresence>
                     {showLeftBar && (
                       <BatchFilesList
@@ -2883,7 +2889,7 @@ function App() {
                       <Dialog.Description>{t('Hover mouse over buttons in the main interface to see which function they have')}</Dialog.Description>
 
                       <Settings
-                        onOpenCloudSettings={() => { setSettingsVisible(false); setCloudDialog('settings'); }}
+                        onOpenCloudSettings={() => { if (!cloudFolderBusy) { setSettingsVisible(false); setCloudDialog('settings'); } }}
                         onTunerRequested={onTunerRequested}
                         onKeyboardShortcutsDialogRequested={toggleKeyboardShortcuts}
                         askForCleanupChoices={askForCleanupChoices}
@@ -2896,7 +2902,7 @@ function App() {
                   </Dialog.Portal>
                 </Dialog.Root>
 
-                {cloudDialog && <GoogleDriveBrowser key={cloudDialog} mode={cloudDialog} open onOpenChange={(open) => { if (!open) setCloudDialog(undefined); }} onOpenCloudFile={async (path) => userOpenFiles([path])} onOpenCloudFolder={setCloudFolder} />}
+                {cloudDialog && <GoogleDriveBrowser key={cloudDialog} mode={cloudDialog} open onOpenChange={(open) => { if (!open) setCloudDialog(undefined); }} onOpenCloudFile={async (path) => userOpenFiles([path])} onOpenCloudFolder={openCloudFolder} />}
 
                 <ConcatDialog isShown={batchFiles.length > 0 && concatDialogOpen} onHide={() => setConcatDialogOpen(false)} paths={batchFilePaths} mergedFileTemplate={mergedFileTemplateOrDefault} generateMergedFileNames={generateMergedFileNames} onConcat={userConcatFiles} setAlwaysConcatMultipleFiles={setAlwaysConcatMultipleFiles} alwaysConcatMultipleFiles={alwaysConcatMultipleFiles} fileFormat={fileFormat} setFileFormat={setFileFormat} detectedFileFormat={detectedFileFormat} setDetectedFileFormat={setDetectedFileFormat} onOutputFormatUserChange={onOutputFormatUserChange} />
 

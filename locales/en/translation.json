@@ -1007,5 +1007,14 @@
   "No videos in this cloud folder": "No videos in this cloud folder",
   "Cloud folder videos": "Cloud folder videos",
   "Close cloud folder": "Close cloud folder",
-  "Open cloud video": "Open cloud video"
+  "Open cloud video": "Open cloud video",
+  "Include subfolders": "Include subfolders",
+  "Hold Ctrl or Command to select multiple cloud videos": "Hold Ctrl or Command to select multiple cloud videos",
+  "Selected cloud videos": "Selected cloud videos",
+  "Open selected cloud videos": "Open selected cloud videos",
+  "Previous cloud video": "Previous cloud video",
+  "Next cloud video": "Next cloud video",
+  "Cloud video not checked": "Cloud video not checked",
+  "Cloud video cached this session": "Cloud video cached this session",
+  "Cloud video editing": "Cloud video editing"
 }

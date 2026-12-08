@@ -1229,5 +1229,14 @@
   "No videos in this cloud folder": "此云盘文件夹中没有视频",
   "Cloud folder videos": "云盘文件夹视频",
   "Close cloud folder": "关闭云盘文件夹",
-  "Open cloud video": "打开云盘视频"
+  "Open cloud video": "打开云盘视频",
+  "Include subfolders": "包含子文件夹",
+  "Hold Ctrl or Command to select multiple cloud videos": "按住 Ctrl 或 Command 可多选云盘视频",
+  "Selected cloud videos": "选中的云盘视频",
+  "Open selected cloud videos": "打开选中的视频",
+  "Previous cloud video": "上一个",
+  "Next cloud video": "下一个",
+  "Cloud video not checked": "云端 · 未检查缓存",
+  "Cloud video cached this session": "本次已缓存或复用",
+  "Cloud video editing": "正在编辑"
 }

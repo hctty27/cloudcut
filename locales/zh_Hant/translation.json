@@ -1025,5 +1025,14 @@
   "No videos in this cloud folder": "此雲端資料夾中沒有影片",
   "Cloud folder videos": "雲端資料夾影片",
   "Close cloud folder": "關閉雲端資料夾",
-  "Open cloud video": "開啟雲端影片"
+  "Open cloud video": "開啟雲端影片",
+  "Include subfolders": "包含子資料夾",
+  "Hold Ctrl or Command to select multiple cloud videos": "按住 Ctrl 或 Command 可多選雲端影片",
+  "Selected cloud videos": "選取的雲端影片",
+  "Open selected cloud videos": "開啟選取的影片",
+  "Previous cloud video": "上一個",
+  "Next cloud video": "下一個",
+  "Cloud video not checked": "雲端 · 未檢查快取",
+  "Cloud video cached this session": "本次已快取或重用",
+  "Cloud video editing": "正在編輯"
 }
