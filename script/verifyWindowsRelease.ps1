@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected stable package version' }
 $setup = "CloudCut-Setup-$Version-x64.exe"
 $portable = "CloudCut-Portable-$Version-x64.exe"
-$names = @($setup, $portable, "$setup.blockmap", 'latest.yml', 'licenses.txt', 'LICENSE', 'FFmpeg-LICENSE.txt')
+$zip = "CloudCut-ZIP-$Version-x64.zip"
+$names = @($setup, $portable, $zip, "$setup.blockmap", 'latest.yml', 'licenses.txt', 'LICENSE', 'FFmpeg-LICENSE.txt')
 foreach ($name in $names) {
   $path = Join-Path $Dist $name
   if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing or empty artifact: $name" }

@@ -4,6 +4,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $setup = (Resolve-Path "dist/CloudCut-Setup-$version-x64.exe").Path
 $portable = (Resolve-Path "dist/CloudCut-Portable-$version-x64.exe").Path
+$zip = (Resolve-Path "dist/CloudCut-ZIP-$version-x64.zip").Path
 $root = Join-Path $env:RUNNER_TEMP ('cloudcut-smoke-' + [guid]::NewGuid().ToString('N'))
 $installed = Join-Path $root 'Installed'
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -11,6 +12,7 @@ New-Item -ItemType Directory -Path $root | Out-Null
 function Test-Launch([string]$exe, [string]$label) {
   $profile = Join-Path $root $label
   New-Item -ItemType Directory -Path $profile | Out-Null
+  $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
   $launcher = Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=`"$profile`"", "--config-dir=`"$profile`"", '--disable-networking') -PassThru
   try {
     $deadline = (Get-Date).AddSeconds(60)
@@ -22,6 +24,9 @@ function Test-Launch([string]$exe, [string]$label) {
       Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
     if (!$appProcess -or !(Test-Path $log) -or !(Select-String -LiteralPath $log -SimpleMatch 'CloudCut renderer ready' -Quiet)) { throw "$label renderer did not initialize" }
+    $stopwatch.Stop()
+    Write-Output "$label launch-to-renderer-ready: $($stopwatch.ElapsedMilliseconds) ms"
+    if ($label -eq 'zip' -and $appProcess.Path -ne $exe) { throw 'ZIP did not start directly from extracted directory' }
     $resourcePath = Join-Path (Split-Path $appProcess.Path) 'resources'
     if ($label -eq 'portable') {
       # Reopen the same portable executable with the same profile. The second
@@ -75,3 +80,8 @@ Install-Test
 Test-Launch (Join-Path $installed 'CloudCut.exe') 'installed-reinstall'
 Uninstall-Test
 Test-Launch $portable 'portable'
+$zipRoot = Join-Path $root 'ExtractedZip'
+Expand-Archive -LiteralPath $zip -DestinationPath $zipRoot
+$zipExe = @(Get-ChildItem -LiteralPath $zipRoot -Filter CloudCut.exe -File -Recurse)
+if ($zipExe.Count -ne 1) { throw 'ZIP must contain exactly one CloudCut.exe' }
+Test-Launch $zipExe[0].FullName 'zip'

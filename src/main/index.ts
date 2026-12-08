@@ -84,6 +84,11 @@ let mainWindow: BrowserWindow | null;
 let askBeforeClose = false;
 let rendererReady = false;
 let newVersion: string | undefined;
+let startupUpdateCheckStarted = false;
+
+function logStartupStage(stage: string) {
+  logger.info('CloudCut startup timing', { stage, processElapsedMs: Math.round(process.uptime() * 1000) });
+}
 
 const openFiles = (paths: string[]) => mainWindow!.webContents.send('openFiles', paths);
 
@@ -338,8 +343,10 @@ const readyPromise = app.whenReady();
 async function init() {
   try {
     logger.info('CloudCut version', app.getVersion(), { isDev });
+    logStartupStage('main-init');
     await configStore.init({ customConfigDir: argv['configDir'] });
     logger.info('Initialized config store');
+    logStartupStage('config-ready');
 
     const allowMultipleInstances = configStore.get('allowMultipleInstances');
     const language = configStore.get('language');
@@ -351,7 +358,9 @@ async function init() {
     }
 
     if (!allowMultipleInstances && !process.mas && !(argv._?.length)) {
+      // Keep destructive maintenance before opening any cached media.
       await maintainCloudCacheAtStartup().catch((error: unknown) => logger.error('Cloud cache maintenance failed', error));
+      logStartupStage('cache-maintenance-ready');
     }
 
     // On macOS, the system enforces single instance automatically when users try to open a second instance of your app in Finder, and the open-file and open-url events will be emitted for that.
@@ -399,7 +408,16 @@ async function init() {
       if (!isMainRenderer(event)) return;
       rendererReady = true;
       logger.info('CloudCut renderer ready');
+      logStartupStage('renderer-ready');
       if (filesToOpen.length > 0) openFiles(filesToOpen);
+      if (!startupUpdateCheckStarted && !hasDisabledNetworking() && configStore.get('enableUpdateCheck') && !isStoreBuild) {
+        startupUpdateCheckStarted = true;
+        checkNewVersion().then((version) => {
+          newVersion = version;
+          if (newVersion && mainWindow) updateMenu();
+          return version;
+        }).catch((error: unknown) => logger.error('Startup update check failed', error));
+      }
     });
 
     // Mac OS open with CloudCut
@@ -445,6 +463,7 @@ async function init() {
 
     logger.info('Waiting for app to become ready');
     await readyPromise;
+    logStartupStage('electron-ready');
     electron.protocol.handle('cloudcut-media', (request) => googleDriveService.handlePreview(request));
 
     // https://www.electronjs.org/docs/latest/tutorial/dark-mode
@@ -486,16 +505,9 @@ async function init() {
     }
 
     createWindow();
+    logStartupStage('window-created');
     // will also updateMenu and set about panel options
     await changeLanguage(language);
-
-    const enableUpdateCheck = configStore.get('enableUpdateCheck');
-
-    if (!hasDisabledNetworking() && enableUpdateCheck && !isStoreBuild) {
-      newVersion = await checkNewVersion();
-      // newVersion = '1.2.3';
-      if (newVersion) updateMenu();
-    }
   } catch (err) {
     logger.error('Failed to initialize', err);
   }

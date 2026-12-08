@@ -42,7 +42,7 @@ jobs:
       - run: yarn pack-win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Smoke test Windows installer and portable
+      - name: Smoke test Windows installer, ZIP and portable
         shell: pwsh
         run: ./script/smokeWindowsPackage.ps1
       - name: Generate licenses and verify assets
@@ -59,6 +59,7 @@ jobs:
           name: CloudCut-Windows-x64-test
           path: |
             dist/CloudCut-*-x64.exe
+            dist/CloudCut-ZIP-*-x64.zip
             dist/CloudCut-Setup-*-x64.exe.blockmap
             dist/latest.yml
             dist/LICENSE
