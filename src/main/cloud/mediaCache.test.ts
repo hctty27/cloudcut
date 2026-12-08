@@ -61,14 +61,14 @@ describe('streamed local cache', () => {
     const input = { root, fileId: 'file-1', name: 'video.mp4', size: body.length, md5 };
     const path = await cacheMedia({ ...input, response: async () => new Response(body) });
     const file = { id: 'file-1', name: 'video.mp4', mimeType: 'video/mp4', size: '3', md5Checksum: md5 };
-    expect(await getCacheCandidateIds(root, [file, { ...file, id: 'other' }])).toStrictEqual(new Set(['file-1']));
+    await expect(getCacheCandidateIds(root, [file, { ...file, id: 'other' }])).resolves.toStrictEqual(new Set(['file-1']));
     await writeFile(path, 'xyz');
-    expect(await getCacheCandidateIds(root, [file])).toStrictEqual(new Set(['file-1']));
+    await expect(getCacheCandidateIds(root, [file])).resolves.toStrictEqual(new Set(['file-1']));
     const verified = await cacheMedia({ ...input, response: async () => new Response(body) });
     expect(verified).not.toBe(path);
     await writeFile(path, 'longer');
     await rm(verified);
-    expect(await getCacheCandidateIds(root, [file])).toStrictEqual(new Set());
+    await expect(getCacheCandidateIds(root, [file])).resolves.toStrictEqual(new Set());
   });
 
   it('enforces the configured cache capacity before requesting data', async () => {
