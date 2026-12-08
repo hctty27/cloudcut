@@ -9,7 +9,9 @@ import { z } from 'zod';
 import * as configStore from '../configStore.js';
 import cacheMedia from './mediaCache.js';
 import uploadDriveFile from './driveUpload.js';
-import { readPendingUpload, savePendingUpload, clearPendingUpload } from './pendingUpload.js';
+import { readUploadLedger, saveUploadLedger } from './pendingUpload.js';
+import { completeUpload } from './uploadLedger.js';
+import type { UploadLedger } from './uploadLedger.js';
 import { CACHE_DIRECTORY, EXPORT_DIRECTORY, isManagedCacheSource } from '../../common/cloud/mediaCache.js';
 import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
@@ -150,6 +152,46 @@ export default class GoogleDriveService {
 
   private exportUpload = false;
 
+  private async runUploadQueue(ledger: UploadLedger, controller: AbortController) {
+    const request = async (url: string, init: RequestInit) => {
+      throwIfDisabledNetworking();
+      const token = await this.requireAccessToken();
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', `Bearer ${token}`);
+      return fetch(url, { ...init, headers });
+    };
+    let current = ledger;
+    const checkpoint = async (update: { size: number, mtimeMs: number, md5: string, session?: string }) => {
+      const [first] = current.pending;
+      if (!first) throw new Error('Missing upload checkpoint target.');
+      Object.assign(first, update);
+      await saveUploadLedger(current);
+    };
+    const results = [];
+    for (;;) {
+      const [job] = current.pending;
+      if (!job) break;
+      controller.signal.throwIfAborted();
+      const info = await lstat(job.path);
+      if (!info.isFile() || info.isSymbolicLink()) throw new Error('The local upload file changed.');
+      const result = await uploadDriveFile({
+        ...job,
+        parentId: job.parentId === 'root' ? undefined : job.parentId,
+        resume: job,
+        onPrepared: checkpoint,
+        onSession: checkpoint,
+        reconcileExpired: async () => GoogleDriveService.driveRequest(`/files/${job.fileId}?fields=id,name,size,md5Checksum`, await this.requireAccessToken()),
+        request,
+        signal: controller.signal,
+        onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; },
+      });
+      current = completeUpload(current, job.fileId, Date.now());
+      await saveUploadLedger(current);
+      results.push(result);
+    }
+    return results;
+  }
+
   private async uploadVideos(paths: string[], parentId: string, exportFollowup = false) {
     if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
     if (configStore.get('allowMultipleInstances')) throw new Error('Disable multiple instances to use durable cloud uploads.');
@@ -159,7 +201,8 @@ export default class GoogleDriveService {
     this.uploadProgress = { uploaded: 0, total: 0 };
     try {
       throwIfDisabledNetworking();
-      if (await readPendingUpload()) throw new Error('Resume or discard the pending upload first.');
+      const ledger = await readUploadLedger();
+      if (ledger.pending.length > 0) throw new Error('Resume or discard the pending upload first.');
       const tokens = await GoogleDriveService.readTokenVault();
       if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
       const mimeTypes: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.m4v': 'video/x-m4v', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t' };
@@ -182,23 +225,18 @@ export default class GoogleDriveService {
       }
       const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Upload', 'Cancel'], defaultId: 1, cancelId: 1, message: files.map((file) => file.name).join('\n'), detail: `Account: ${account?.emailAddress ?? account?.displayName ?? 'Google Drive'}\nDestination: ${folderName}\nCreates new files only. Local exports remain unchanged.` });
       if (confirmed.response !== 0) return undefined;
-      const request = async (url: string, init: RequestInit) => {
-        throwIfDisabledNetworking();
-        const token = await this.requireAccessToken();
-        const headers = new Headers(init.headers);
-        headers.set('Authorization', `Bearer ${token}`);
-        return fetch(url, { ...init, headers });
-      };
-      const results = [];
-      for (const file of files) {
-        controller.signal.throwIfAborted();
-        const generated = z.object({ ids: z.array(z.string()).length(1) }).parse(await GoogleDriveService.driveRequest('/files/generateIds?count=1&space=drive', await this.requireAccessToken()));
-        const [fileId] = generated.ids;
+      const generated = z.object({ ids: z.array(z.string()).length(files.length) }).parse(await GoogleDriveService.driveRequest(`/files/generateIds?count=${files.length}&space=drive`, accessToken));
+      const pending = await Promise.all(files.map(async (file, index) => {
+        const fileId = generated.ids[index];
         if (!fileId) throw new Error('Google Drive did not allocate a file ID.');
-        results.push(await uploadDriveFile({ ...file, fileId, ...(parentId !== 'root' && { parentId }), request, signal: controller.signal, onSession: async (checkpoint) => savePendingUpload({ ...file, fileId, accountId, clientId, parentId, ...checkpoint }), onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } }));
-        await clearPendingUpload();
-      }
-      return results;
+        const info = await lstat(file.path);
+        if (!info.isFile() || info.isSymbolicLink() || !Number.isSafeInteger(info.size) || info.size <= 0) throw new Error('Invalid upload file.');
+        return { ...file, fileId, accountId, clientId, parentId, size: info.size, mtimeMs: info.mtimeMs };
+      }));
+      controller.signal.throwIfAborted();
+      const next = { ...ledger, pending };
+      await saveUploadLedger(next);
+      return await this.runUploadQueue(next, controller);
     } finally {
       this.exportUpload = false;
       this.uploadController = undefined;
@@ -207,9 +245,9 @@ export default class GoogleDriveService {
 
   // eslint-disable-next-line eslint/class-methods-use-this -- Public instance API for upload recovery.
   async getPendingUpload() {
-    const pending = await readPendingUpload();
-    if (!pending) return undefined;
-    return { name: pending.name, size: pending.size, parentId: pending.parentId };
+    const ledger = await readUploadLedger();
+    const [pending] = ledger.pending;
+    return { pending: pending && { name: pending.name, size: pending.size, parentId: pending.parentId }, count: ledger.pending.length, history: ledger.history.map(({ fileId, name, size, completedAt }) => ({ fileId, name, size, completedAt })) };
   }
 
   async resumePendingUpload() {
@@ -220,24 +258,17 @@ export default class GoogleDriveService {
     this.uploadProgress = { uploaded: 0, total: 0 };
     try {
       throwIfDisabledNetworking();
-      const pending = await readPendingUpload();
+      const ledger = await readUploadLedger();
+      const [pending] = ledger.pending;
       if (!pending) return undefined;
       const tokens = await GoogleDriveService.readTokenVault();
       if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
       const account = await GoogleDriveService.getAbout(await this.requireAccessToken());
-      if (account?.permissionId !== pending.accountId || GoogleDriveService.getClientId() !== pending.clientId) throw new Error('Reconnect the original Google Drive account and OAuth client to resume.');
-      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Resume', 'Cancel'], defaultId: 1, cancelId: 1, message: pending.name, detail: 'Continue the existing upload session using the original local file and Google Drive account.' });
+      if (ledger.pending.some((job) => account?.permissionId !== job.accountId || GoogleDriveService.getClientId() !== job.clientId)) throw new Error('Reconnect the original Google Drive account and OAuth client to resume.');
+      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Resume', 'Cancel'], defaultId: 1, cancelId: 1, message: ledger.pending.map((job) => job.name).join('\n'), detail: 'Continue the pending upload queue using the original local files and Google Drive account.' });
       if (confirmed.response !== 0) return undefined;
-      const request = async (url: string, init: RequestInit) => {
-        throwIfDisabledNetworking();
-        const token = await this.requireAccessToken();
-        const headers = new Headers(init.headers);
-        headers.set('Authorization', `Bearer ${token}`);
-        return fetch(url, { ...init, headers });
-      };
-      const result = await uploadDriveFile({ ...pending, resume: pending, reconcileExpired: async () => GoogleDriveService.driveRequest(`/files/${pending.fileId}?fields=id,name,size,md5Checksum`, await this.requireAccessToken()), request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } });
-      await clearPendingUpload();
-      return result;
+      const results = await this.runUploadQueue(ledger, controller);
+      return results.at(-1);
     } finally {
       this.uploadController = undefined;
     }
@@ -249,9 +280,10 @@ export default class GoogleDriveService {
     const controller = new AbortController();
     this.uploadController = controller;
     try {
-      if (!(await readPendingUpload())) return;
-      const confirmed = await dialog.showMessageBox({ type: 'warning', buttons: ['Forget local task', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Forget this pending upload?', detail: 'This only removes the local recovery record. If Drive already completed the upload, its file remains. Check Drive before uploading the same file again.' });
-      if (confirmed.response === 0) await clearPendingUpload();
+      const ledger = await readUploadLedger();
+      if (ledger.pending.length === 0) return;
+      const confirmed = await dialog.showMessageBox({ type: 'warning', buttons: ['Forget local task', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Forget the pending upload queue?', detail: 'This only removes local recovery records for all remaining files. Any completed cloud files remain. Check Drive before uploading the same files again.' });
+      if (confirmed.response === 0) await saveUploadLedger({ ...ledger, pending: [] });
     } finally {
       this.uploadController = undefined;
     }

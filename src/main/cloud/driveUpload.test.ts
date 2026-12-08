@@ -118,6 +118,18 @@ describe('resumable Drive upload', () => {
     expect(request.mock.calls.every(([url]) => url === session)).toBe(true);
   });
 
+  it('reuses an allocated ID and reconciles a conflicting create before sending bytes', async () => {
+    const source = await input();
+    const info = await stat(source.path);
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockResolvedValue(new Response(null, { status: 409 }));
+    const existing = { ...result, md5Checksum: 'e80b5017098950fc58aad83c8c14978e' };
+    const onPrepared = vi.fn<(value: { size: number, mtimeMs: number, md5: string }) => Promise<void>>().mockResolvedValue(undefined);
+    await expect(uploadDriveFile({ ...source, request, onPrepared, resume: { size: 6, mtimeMs: info.mtimeMs }, reconcileExpired: async () => existing })).resolves.toStrictEqual(existing);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]?.[0]).toBe(DRIVE_UPLOAD_ENDPOINT);
+    expect(onPrepared).toHaveBeenCalledWith({ size: 6, mtimeMs: info.mtimeMs, md5: existing.md5Checksum });
+  });
+
   it('stops when a session expires instead of creating a duplicate', async () => {
     const source = await input();
     const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()

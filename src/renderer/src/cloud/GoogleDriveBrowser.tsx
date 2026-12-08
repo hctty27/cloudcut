@@ -425,11 +425,11 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
-              {pendingUpload && (
+              {pendingUpload?.pending && (
                 <div style={{ padding: '.6em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
-                  <div>{t('Pending cloud upload')}: {pendingUpload.name} · {formatSize(String(pendingUpload.size))}</div>
+                  <div>{t('Pending cloud upload')}: {pendingUpload.pending.name} · {formatSize(String(pendingUpload.pending.size))} · {t('Pending files')}: {pendingUpload.count}</div>
                   <Button disabled={uploading || downloading || connecting || previewLoading || !status.canUpload} onClick={() => recoverUpload(false).catch(() => undefined)}>{t('Resume upload')}</Button>
-                  <Button disabled={uploading || downloading || connecting || previewLoading} onClick={() => recoverUpload(true).catch(() => undefined)}>{t('Forget pending upload')}</Button>
+                  <Button disabled={uploading || downloading || connecting || previewLoading} onClick={() => recoverUpload(true).catch(() => undefined)}>{t('Forget pending upload queue')}</Button>
                 </div>
               )}
               {status.canUpload && (
@@ -445,6 +445,16 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                     }}
                   /> {t('Offer upload after cloud video export')}
                 </label>
+              )}
+              {pendingUpload && pendingUpload.history.length > 0 && (
+                <details>
+                  <summary>{t('Upload history')}</summary>
+                  <div style={{ maxHeight: '12em', overflow: 'auto' }}>
+                    {pendingUpload.history.map((item) => (
+                      <div key={item.fileId}>{item.name} · {formatSize(String(item.size))} · {new Date(item.completedAt).toLocaleString()}</div>
+                    ))}
+                  </div>
+                </details>
               )}
               {status.canUpload && offerExportUpload && (
                 <div>

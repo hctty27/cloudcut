@@ -14,8 +14,9 @@ interface UploadInput {
   name: string;
   mimeType: string;
   fileId: string;
-  parentId?: string;
-  resume?: { session: string, size: number, mtimeMs: number, md5?: string | undefined };
+  parentId?: string | undefined;
+  resume?: { session?: string | undefined, size: number, mtimeMs: number, md5?: string | undefined };
+  onPrepared?: (checkpoint: { size: number, mtimeMs: number, md5: string }) => Promise<void>;
   onSession?: (checkpoint: { session: string, size: number, mtimeMs: number, md5: string }) => Promise<void>;
   reconcileExpired?: () => Promise<unknown>;
   request: RequestUpload;
@@ -27,7 +28,7 @@ function isRetryable(status: number) {
   return status === 429 || status >= 500;
 }
 
-export default async function uploadDriveFile({ path, name, mimeType, fileId, parentId, resume, onSession, reconcileExpired, request, signal, onProgress }: UploadInput) {
+export default async function uploadDriveFile({ path, name, mimeType, fileId, parentId, resume, onPrepared, onSession, reconcileExpired, request, signal, onProgress }: UploadInput) {
   signal.throwIfAborted();
   const file = await open(path, 'r');
   try {
@@ -59,8 +60,9 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, pa
       signal.throwIfAborted();
       return request(url, { ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
     };
+    await onPrepared?.({ size, mtimeMs: initial.mtimeMs, md5 });
     let session: string;
-    if (resume) {
+    if (resume?.session) {
       session = validateUploadSession(resume.session);
     } else {
       const started = await send(DRIVE_UPLOAD_ENDPOINT, {
@@ -69,6 +71,7 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, pa
         body: JSON.stringify({ id: fileId, name, mimeType, ...(parentId && { parents: [parentId] }) }),
       });
       await started.body?.cancel();
+      if (started.status === 409 && reconcileExpired) return validateResult(await reconcileExpired(), true);
       if (!started.ok) throw new Error(`Google Drive upload initialization failed (${started.status}).`);
       const location = started.headers.get('location');
       if (!location) throw new Error('Google Drive did not return an upload session.');
@@ -78,7 +81,7 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, pa
 
     let committed = 0;
     let retries = 0;
-    let probing = Boolean(resume);
+    let probing = Boolean(resume?.session);
     onProgress?.(0, size);
 
     while (committed < size || probing) {
