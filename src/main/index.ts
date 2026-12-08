@@ -552,12 +552,12 @@ function sendOsNotification(options: NotificationConstructorOptions) {
 
 
 const remoteApi = {
-  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId).finally(refreshCloudMenu),
+  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId).finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
   getGoogleDriveStatus: () => googleDriveService.getStatus(),
   getCloudCacheSettings,
   setCloudCacheSettings,
-  connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret).finally(refreshCloudMenu),
-  enableGoogleDriveUpload: () => googleDriveService.enableUpload().finally(refreshCloudMenu),
+  connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret).finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
+  enableGoogleDriveUpload: () => googleDriveService.enableUpload().finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
   chooseAndUploadGoogleDriveVideo: (parentId: unknown) => googleDriveService.chooseAndUploadVideo(parentId),
   getCloudOfferExportUpload: () => configStore.get('cloudOfferExportUpload'),
   getCloudExportParentId: () => configStore.get('cloudExportParentId'),
@@ -571,7 +571,7 @@ const remoteApi = {
   resumePendingGoogleDriveUpload: () => googleDriveService.resumePendingUpload(),
   discardPendingGoogleDriveUpload: () => googleDriveService.discardPendingUpload(),
   cancelGoogleDriveUpload: () => googleDriveService.cancelUpload(),
-  disconnectGoogleDrive: () => googleDriveService.disconnect().finally(refreshCloudMenu),
+  disconnectGoogleDrive: () => googleDriveService.disconnect().finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
   downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
