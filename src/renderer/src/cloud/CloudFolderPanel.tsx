@@ -131,7 +131,7 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
       <div style={{ overflowWrap: 'anywhere', margin: '.5em 0' }}>{folder.name}</div>
       <input aria-label={t('Search cloud videos')} placeholder={t('Search cloud videos')} value={query} onChange={(event) => setQuery(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginBottom: '.5em' }} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5em', marginBottom: '.5em' }}>
-        <select aria-label={t('Sort items')} value={sort} onChange={(event) => { const { value } = event.target; if (value === 'name' || value === 'size' || value === 'duration') setSort(value); }}>
+        <select aria-label={t('Sort items')} value={sort} onChange={(event) => { const { value } = event.target; if (['name', 'size', 'duration'].includes(value)) setSort(value as typeof sort); }}>
           <option value="name">{t('Cloud sort name')}</option>
           <option value="size">{t('Cloud sort size')}</option>
           <option value="duration">{t('Cloud sort duration')}</option>

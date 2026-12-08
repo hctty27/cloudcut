@@ -1,5 +1,5 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
-import { dialog, safeStorage, shell } from 'electron';
+import { app, dialog, safeStorage, shell } from 'electron';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
@@ -15,7 +15,8 @@ import { completeUpload } from './uploadLedger.js';
 import type { UploadLedger } from './uploadLedger.js';
 import { getCloudCacheRoot, getManagedCloudExportDirectory } from './mediaLocations.js';
 import MediaPreview from './mediaPreview.js';
-import { fetchDriveThumbnail } from './thumbnail.js';
+import { fetchDriveThumbnail, resolveDriveThumbnail } from './thumbnail.js';
+import ThumbnailCache from './thumbnailCache.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
   GOOGLE_DRIVE_READONLY_SCOPE,
@@ -148,6 +149,10 @@ export default class GoogleDriveService {
   private downloadProgress = { received: 0, total: 0, startedAt: 0 };
 
   private readonly preview = new MediaPreview();
+
+  private readonly thumbnailCache = new ThumbnailCache();
+
+  private readonly thumbnailHints = new Map<string, { link?: string | undefined, version: string }>();
 
   private uploadController: AbortController | undefined;
 
@@ -367,6 +372,8 @@ export default class GoogleDriveService {
       }
     }
     await GoogleDriveService.clearTokenVault();
+    this.thumbnailHints.clear();
+    this.thumbnailCache.clearMemory();
     const clientId = configStore.get('googleDriveClientId');
     return { configured: Boolean(clientId), ...(clientId && { clientId }), connected: false };
   }
@@ -409,12 +416,35 @@ export default class GoogleDriveService {
     await this.uploadVideos(paths, configStore.get('cloudExportParentId'), true);
   }
 
+  private static async thumbnailAuthorization() {
+    throwIfDisabledNetworking();
+    const tokens = await this.readTokenVault();
+    if (!tokens) throw new Error('Connect Google Drive before browsing files.');
+    const scope = createHash('sha256').update(JSON.stringify([this.getClientId(), tokens.refreshToken])).digest('hex');
+    return { scope, accessToken: await this.getAccessToken(tokens) };
+  }
+
   async getThumbnail(value: unknown) {
     const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
-    const accessToken = await this.requireAccessToken();
-    const metadata = z.object({ mimeType: z.string(), thumbnailLink: z.string().optional() }).parse(await GoogleDriveService.driveRequest(`/files/${id}?fields=mimeType,thumbnailLink&supportsAllDrives=true`, accessToken));
-    if (!metadata.mimeType.startsWith('video/') || !metadata.thumbnailLink) return undefined;
-    return fetchDriveThumbnail(metadata.thumbnailLink, accessToken);
+    const { scope, accessToken } = await GoogleDriveService.thumbnailAuthorization();
+    const hintKey = `${scope}:${id}`;
+    const hint = this.thumbnailHints.get(hintKey);
+    const cacheRoot = join(app.getPath('userData'), 'CloudThumbnails');
+    let version = hint?.version;
+    const cacheKey = () => createHash('sha256').update(JSON.stringify([scope, id, version])).digest('hex');
+    if (version) {
+      const cached = await this.thumbnailCache.get(cacheRoot, cacheKey(), async (bytes) => (await safeStorage.decryptStringAsync(bytes)).result);
+      if (cached) return cached;
+    }
+    const data = await resolveDriveThumbnail(hint?.link, async (link) => fetchDriveThumbnail(link, accessToken), async () => {
+      const metadata = z.object({ mimeType: z.string(), thumbnailLink: z.string().optional(), modifiedTime: z.string().optional(), md5Checksum: z.string().optional() }).parse(await GoogleDriveService.driveRequest(`/files/${id}?fields=mimeType,thumbnailLink,modifiedTime,md5Checksum&supportsAllDrives=true`, accessToken));
+      if (!metadata.mimeType.startsWith('video/')) return undefined;
+      version = metadata.md5Checksum || metadata.modifiedTime;
+      this.thumbnailHints.set(hintKey, { link: metadata.thumbnailLink, version: version ?? '' });
+      return metadata.thumbnailLink;
+    });
+    if (data && version) await this.thumbnailCache.put(cacheRoot, cacheKey(), data, async (text) => safeStorage.encryptStringAsync(text));
+    return data;
   }
 
   async openPreview(value: unknown) {
@@ -506,7 +536,7 @@ export default class GoogleDriveService {
 
   async listFiles(input: unknown): Promise<GoogleDriveFilePage> {
     const parsedInput = googleDriveListFilesInputSchema.parse(input);
-    const accessToken = await this.requireAccessToken();
+    const { scope, accessToken } = await GoogleDriveService.thumbnailAuthorization();
     const params = new URLSearchParams({
       q: buildGoogleDriveFilesQuery(parsedInput.parentId, parsedInput.query),
       pageSize: '100',
@@ -526,6 +556,10 @@ export default class GoogleDriveService {
 
     const payload = await GoogleDriveService.driveRequest(`/files?${params.toString()}`, accessToken);
     const parsed = driveListResponseSchema.parse(payload);
+    for (const file of parsed.files) {
+      if (!file.mimeType.startsWith('video/')) continue;
+      this.thumbnailHints.set(`${scope}:${file.id}`, { link: file.thumbnailLink, version: file.md5Checksum || file.modifiedTime || '' });
+    }
     const candidates = await getCacheCandidateIds(getCloudCacheRoot(), parsed.files);
     const files = parsed.files.map((file) => ({ ...file, cacheCandidate: candidates.has(file.id) })) as GoogleDriveFile[];
     return {

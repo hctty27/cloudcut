@@ -3,14 +3,12 @@ import { FaVideo } from 'react-icons/fa';
 
 import mainApi from '../mainApi.js';
 
-type ThumbnailTask = { id: string, cancelled: boolean, receive: (data: string | undefined) => void };
+interface ThumbnailTask { id: string, cancelled: boolean, receive: (data: string | undefined) => void }
 
 export class ThumbnailQueue {
   private active = 0;
 
   private readonly waiting: ThumbnailTask[] = [];
-
-  private readonly cache = new Map<string, string>();
 
   private drain() {
     while (this.active < 4 && this.waiting.length > 0) {
@@ -20,13 +18,6 @@ export class ThumbnailQueue {
       (async () => {
         try {
           const data = await mainApi.getGoogleDriveThumbnail(task.id);
-          if (!task.cancelled && data) {
-            this.cache.set(task.id, data);
-            if (this.cache.size > 64) {
-              const oldest = this.cache.keys().next().value;
-              if (oldest != null) this.cache.delete(oldest);
-            }
-          }
           if (!task.cancelled) task.receive(data);
         } catch {
           if (!task.cancelled) task.receive(undefined);
@@ -39,11 +30,6 @@ export class ThumbnailQueue {
   }
 
   request(id: string, receive: ThumbnailTask['receive']) {
-    const cached = this.cache.get(id);
-    if (cached) {
-      receive(cached);
-      return () => undefined;
-    }
     const task: ThumbnailTask = { id, cancelled: false, receive };
     this.waiting.push(task);
     this.drain();

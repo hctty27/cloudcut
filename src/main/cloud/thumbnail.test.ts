@@ -1,14 +1,24 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
 import { describe, expect, it } from 'vitest';
 
-import { fetchDriveThumbnail, isAllowedThumbnailUrl } from './thumbnail.js';
+import { fetchDriveThumbnail, isAllowedThumbnailUrl, resolveDriveThumbnail } from './thumbnail.js';
 
 describe('Drive thumbnail safety', () => {
   it('only permits HTTPS Google image hosts', () => {
     expect(isAllowedThumbnailUrl('https://lh3.googleusercontent.com/image')).toBe(true);
     expect(isAllowedThumbnailUrl('https://googleusercontent.com.evil.example/image')).toBe(false);
     expect(isAllowedThumbnailUrl('https://user@lh3.googleusercontent.com/image')).toBe(false);
+    // eslint-disable-next-line unicorn-js/prefer-https -- Verify that unencrypted URLs are rejected.
     expect(isAllowedThumbnailUrl('http://lh3.googleusercontent.com/image')).toBe(false);
+  });
+  it('reuses a working list hint and refreshes only on failure', async () => {
+    const neverRefresh = async () => { throw new Error('Unexpected metadata request'); };
+    await expect(resolveDriveThumbnail('old', async () => 'cached-image', neverRefresh)).resolves.toBe('cached-image');
+    await expect(resolveDriveThumbnail('old', async (link) => (link === 'new' ? 'fresh-image' : undefined), async () => 'new')).resolves.toBe('fresh-image');
+    await expect(resolveDriveThumbnail('old', async (link) => {
+      if (link === 'old') throw new Error('Expired');
+      return 'fresh-image';
+    }, async () => 'new')).resolves.toBe('fresh-image');
   });
   it('rejects non-image and oversized payloads', async () => {
     const link = 'https://lh3.googleusercontent.com/image';

@@ -296,6 +296,11 @@ async function refreshCloudMenu() {
   if (mainWindow) updateMenu();
 }
 
+function refreshCloudAuthorization() {
+  mainWindow?.webContents.send('cloudConnectionChanged');
+  refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error));
+}
+
 async function changeLanguage(language: string | null) {
   try {
     await i18n.changeLanguage(language ?? undefined);
@@ -552,12 +557,12 @@ function sendOsNotification(options: NotificationConstructorOptions) {
 
 
 const remoteApi = {
-  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId).finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
+  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId).finally(refreshCloudAuthorization),
   getGoogleDriveStatus: () => googleDriveService.getStatus(),
   getCloudCacheSettings,
   setCloudCacheSettings,
-  connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret).finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
-  enableGoogleDriveUpload: () => googleDriveService.enableUpload().finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
+  connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret).finally(refreshCloudAuthorization),
+  enableGoogleDriveUpload: () => googleDriveService.enableUpload().finally(refreshCloudAuthorization),
   chooseAndUploadGoogleDriveVideo: (parentId: unknown) => googleDriveService.chooseAndUploadVideo(parentId),
   getCloudOfferExportUpload: () => configStore.get('cloudOfferExportUpload'),
   getCloudExportParentId: () => configStore.get('cloudExportParentId'),
@@ -571,7 +576,7 @@ const remoteApi = {
   resumePendingGoogleDriveUpload: () => googleDriveService.resumePendingUpload(),
   discardPendingGoogleDriveUpload: () => googleDriveService.discardPendingUpload(),
   cancelGoogleDriveUpload: () => googleDriveService.cancelUpload(),
-  disconnectGoogleDrive: () => googleDriveService.disconnect().finally(() => { refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error)); }),
+  disconnectGoogleDrive: () => googleDriveService.disconnect().finally(refreshCloudAuthorization),
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
   downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),

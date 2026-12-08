@@ -1,9 +1,19 @@
 const maxThumbnailBytes = 512 * 1024;
 
+export async function resolveDriveThumbnail(hint: string | undefined, fetchImage: (link: string) => Promise<string | undefined>, refresh: () => Promise<string | undefined>) {
+  if (hint) {
+    const data = await fetchImage(hint).catch(() => undefined);
+    if (data) return data;
+  }
+  const link = await refresh();
+  if (!link) return undefined;
+  return fetchImage(link).catch(() => undefined);
+}
+
 export function isAllowedThumbnailUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'));
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port && (['googleusercontent.com', 'googleapis.com'].some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`)));
   } catch {
     return false;
   }
@@ -16,7 +26,7 @@ export async function fetchDriveThumbnail(link: string, accessToken: string, req
     redirect: 'error',
     signal: AbortSignal.timeout(15_000),
   });
-  const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  const type = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (!response.ok || !response.body || !type || !['image/jpeg', 'image/png', 'image/webp'].includes(type) || Number(response.headers.get('content-length')) > maxThumbnailBytes) {
     await response.body?.cancel();
     return undefined;

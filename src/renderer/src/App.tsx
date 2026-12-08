@@ -194,9 +194,12 @@ function App() {
   useEffect(() => {
     const openCloudFileDialog = () => { if (!cloudFolderBusy) setCloudDialog('file'); };
     const openCloudFolderDialog = () => { if (!cloudFolderBusy) setCloudDialog('folder'); };
+    const cloudConnectionChanged = () => setCloudFolder(undefined);
+    ipcRenderer.on('cloudConnectionChanged', cloudConnectionChanged);
     ipcRenderer.on('openCloudFileDialog', openCloudFileDialog);
     ipcRenderer.on('openCloudFolderDialog', openCloudFolderDialog);
     return () => {
+      ipcRenderer.off('cloudConnectionChanged', cloudConnectionChanged);
       ipcRenderer.off('openCloudFileDialog', openCloudFileDialog);
       ipcRenderer.off('openCloudFolderDialog', openCloudFolderDialog);
     };

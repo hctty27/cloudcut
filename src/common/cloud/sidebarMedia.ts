@@ -22,10 +22,10 @@ export function formatCloudDuration(value: string | undefined) {
 export function filterCloudVideos(files: GoogleDriveFile[], query: string, sort: 'name' | 'size' | 'duration') {
   const search = query.trim().toLowerCase();
   const filtered = files.filter((file) => file.name.toLowerCase().includes(search));
-  return filtered.sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     let order = 0;
     if (sort === 'size') order = (Number(b.size) || 0) - (Number(a.size) || 0);
-    if (sort === 'duration') order = (Number(b.videoMediaMetadata?.durationMillis) || 0) - (Number(a.videoMediaMetadata?.durationMillis) || 0);
+    else if (sort === 'duration') order = (Number(b.videoMediaMetadata?.durationMillis) || 0) - (Number(a.videoMediaMetadata?.durationMillis) || 0);
     return order || a.name.localeCompare(b.name, undefined, { numeric: true });
   });
 }
