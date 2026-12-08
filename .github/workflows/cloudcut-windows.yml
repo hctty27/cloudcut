@@ -51,6 +51,7 @@ jobs:
           yarn generate-licenses
           if ($LASTEXITCODE -ne 0) { throw 'License generation failed' }
           Copy-Item LICENSE,licenses.txt -Destination dist
+          Copy-Item ffmpeg/win32-x64/lib/FFmpeg-LICENSE.txt -Destination dist
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           ./script/verifyWindowsRelease.ps1 -Version $version
       - uses: actions/upload-artifact@v4
@@ -62,6 +63,7 @@ jobs:
             dist/latest.yml
             dist/LICENSE
             dist/licenses.txt
+            dist/FFmpeg-LICENSE.txt
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
