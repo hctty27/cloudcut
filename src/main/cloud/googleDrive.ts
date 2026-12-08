@@ -1,0 +1,490 @@
+// eslint-disable-next-line import-js/no-extraneous-dependencies
+import { safeStorage, shell } from 'electron';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createServer } from 'node:http';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
+
+import * as configStore from '../configStore.js';
+import { throwIfDisabledNetworking } from '../networking.js';
+import {
+  GOOGLE_DRIVE_READONLY_SCOPE,
+  buildGoogleDriveFilesQuery,
+  googleDriveClientIdSchema,
+  googleDriveClientSecretSchema,
+  googleDriveListFilesInputSchema,
+} from '../../common/cloud/googleDrive.js';
+import type {
+  GoogleDriveFile,
+  GoogleDriveFilePage,
+  GoogleDriveStatus,
+  GoogleDriveUser,
+  GoogleSharedDrive,
+} from '../../common/cloud/googleDrive.js';
+
+const tokenSetSchema = z.object({
+  clientSecret: googleDriveClientSecretSchema,
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
+  expiresAt: z.number().int().positive(),
+  scope: z.string().min(1),
+});
+
+type TokenSet = z.infer<typeof tokenSetSchema>;
+
+const tokenResponseSchema = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().int().positive(),
+  refresh_token: z.string().optional(),
+  scope: z.string().optional(),
+  token_type: z.string().optional(),
+  error: z.string().optional(),
+  error_description: z.string().optional(),
+}).loose();
+
+const driveFileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  mimeType: z.string(),
+  size: z.string().optional(),
+  modifiedTime: z.string().optional(),
+  webViewLink: z.string().optional(),
+  thumbnailLink: z.string().optional(),
+  parents: z.array(z.string()).optional(),
+  driveId: z.string().optional(),
+  videoMediaMetadata: z.object({
+    durationMillis: z.string().optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+  }).optional(),
+}).loose();
+
+const driveListResponseSchema = z.object({
+  files: z.array(driveFileSchema).default([]),
+  nextPageToken: z.string().optional(),
+  incompleteSearch: z.boolean().default(false),
+}).loose();
+
+const sharedDrivesResponseSchema = z.object({
+  drives: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+  nextPageToken: z.string().optional(),
+}).loose();
+
+const aboutResponseSchema = z.object({
+  user: z.object({
+    displayName: z.string().optional(),
+    emailAddress: z.string().optional(),
+    photoLink: z.string().optional(),
+  }).optional(),
+}).loose();
+
+const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+const REVOKE_ENDPOINT = 'https://oauth2.googleapis.com/revoke';
+const DRIVE_API = 'https://www.googleapis.com/drive/v3';
+const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const AUTH_TIMEOUT_MS = 5 * 60 * 1000;
+
+function isMissingFileError(error: unknown) {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+}
+
+function safeGoogleError(payload: unknown) {
+  if (payload && typeof payload === 'object') {
+    const { error, error_description: errorDescription } = payload as Record<string, unknown>;
+    if (typeof errorDescription === 'string') return errorDescription.slice(0, 240);
+    if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+      return error.message.slice(0, 240);
+    }
+    if (typeof error === 'string') return error.slice(0, 120);
+  }
+  return 'Google returned an unexpected response';
+}
+
+function constantTimeEquals(left: string, right: string) {
+  const leftBytes = Buffer.from(left);
+  const rightBytes = Buffer.from(right);
+  return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes);
+}
+
+function callbackHtml(message: string) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudCut</title></head><body style="font:16px system-ui;padding:3rem;max-width:36rem;margin:auto"><h2>CloudCut</h2><p>${message}</p><p>You can close this tab and return to CloudCut.</p></body></html>`;
+}
+
+export default class GoogleDriveService {
+  private static getTokenFilePath() {
+    return join(dirname(configStore.getConfigPath()), 'cloudcut-google-drive-token.bin');
+  }
+
+  private static getClientId() {
+    const clientId = configStore.get('googleDriveClientId');
+    if (!clientId) throw new Error('Set a Google OAuth Desktop client ID before connecting Google Drive.');
+    return googleDriveClientIdSchema.parse(clientId);
+  }
+
+  private static async ensureSecureStorage() {
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+      throw new Error('Secure token storage is unavailable on this device. CloudCut will not store Google credentials in plain text.');
+    }
+  }
+
+  private connectionPromise: Promise<GoogleDriveStatus> | undefined;
+
+  async setClientId(value: unknown) {
+    if (this.connectionPromise) throw new Error('Google Drive authorization is already in progress.');
+    const clientId = googleDriveClientIdSchema.parse(value);
+    const current = configStore.get('googleDriveClientId');
+    if (current !== clientId) {
+      await (current ? this.disconnect() : GoogleDriveService.clearTokenVault());
+    }
+    configStore.set('googleDriveClientId', clientId);
+    return { configured: true };
+  }
+
+  // eslint-disable-next-line eslint/class-methods-use-this -- Public instance API for the connection lifecycle.
+  async getStatus(): Promise<GoogleDriveStatus> {
+    const clientId = configStore.get('googleDriveClientId');
+    const configured = Boolean(clientId);
+    const tokens = await GoogleDriveService.readTokenVault();
+    if (!tokens) return { configured, ...(clientId && { clientId }), connected: false };
+
+    const accessToken = await GoogleDriveService.getAccessToken(tokens);
+    const user = await GoogleDriveService.getAbout(accessToken);
+    return { configured, ...(clientId && { clientId }), connected: true, ...(user && { user }) };
+  }
+
+  connect(value: unknown): Promise<GoogleDriveStatus> {
+    if (this.connectionPromise) return this.connectionPromise;
+    const clientSecret = googleDriveClientSecretSchema.parse(value);
+    this.connectionPromise = this.startOAuthFlow(clientSecret)
+      .then(async () => this.getStatus())
+      .finally(() => { this.connectionPromise = undefined; });
+    return this.connectionPromise;
+  }
+
+  async disconnect() {
+    if (this.connectionPromise) throw new Error('Wait for Google Drive authorization to finish before disconnecting.');
+    let tokens: TokenSet | undefined;
+    try {
+      tokens = await GoogleDriveService.readTokenVault();
+    } catch {
+      await GoogleDriveService.clearTokenVault();
+    }
+    if (tokens) {
+      try {
+        throwIfDisabledNetworking();
+        await fetch(REVOKE_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token: tokens.refreshToken }),
+          signal: AbortSignal.timeout(5000),
+        });
+      } catch {
+        // Local credentials are still removed if Google is unreachable.
+      }
+    }
+    await GoogleDriveService.clearTokenVault();
+    const clientId = configStore.get('googleDriveClientId');
+    return { configured: Boolean(clientId), ...(clientId && { clientId }), connected: false };
+  }
+
+  async listSharedDrives(): Promise<GoogleSharedDrive[]> {
+    const accessToken = await this.requireAccessToken();
+    const drives: GoogleSharedDrive[] = [];
+    let pageToken: string | undefined;
+
+    for (let page = 0; page < 20; page += 1) {
+      const params = new URLSearchParams({
+        pageSize: '100',
+        fields: 'nextPageToken,drives(id,name)',
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+      const payload = await GoogleDriveService.driveRequest(`/drives?${params.toString()}`, accessToken);
+      const parsed = sharedDrivesResponseSchema.parse(payload);
+      drives.push(...parsed.drives);
+      pageToken = parsed.nextPageToken;
+      if (!pageToken) break;
+    }
+
+    return drives;
+  }
+
+  async listFiles(input: unknown): Promise<GoogleDriveFilePage> {
+    const parsedInput = googleDriveListFilesInputSchema.parse(input);
+    const accessToken = await this.requireAccessToken();
+    const params = new URLSearchParams({
+      q: buildGoogleDriveFilesQuery(parsedInput.parentId, parsedInput.query),
+      pageSize: '100',
+      orderBy: 'name',
+      spaces: 'drive',
+      includeItemsFromAllDrives: 'true',
+      supportsAllDrives: 'true',
+      fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents,driveId,videoMediaMetadata(durationMillis,width,height))',
+    });
+    if (parsedInput.pageToken) params.set('pageToken', parsedInput.pageToken);
+    if (parsedInput.driveId) {
+      params.set('corpora', 'drive');
+      params.set('driveId', parsedInput.driveId);
+    } else {
+      params.set('corpora', 'user');
+    }
+
+    const payload = await GoogleDriveService.driveRequest(`/files?${params.toString()}`, accessToken);
+    const parsed = driveListResponseSchema.parse(payload);
+    return {
+      files: parsed.files as GoogleDriveFile[],
+      ...(parsed.nextPageToken && { nextPageToken: parsed.nextPageToken }),
+      incompleteSearch: parsed.incompleteSearch,
+    };
+  }
+
+  // eslint-disable-next-line unicorn-js/consistent-class-member-order, eslint/class-methods-use-this -- Keep OAuth beside its instance connection lifecycle.
+  private async startOAuthFlow(clientSecret: string) {
+    throwIfDisabledNetworking();
+    const clientId = GoogleDriveService.getClientId();
+    await GoogleDriveService.ensureSecureStorage();
+
+    const codeVerifier = randomBytes(32).toString('base64url');
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+    const state = randomBytes(32).toString('base64url');
+    const server = createServer();
+
+    let timeoutHandle: NodeJS.Timeout | undefined;
+    let redirectUri = '';
+
+    const callbackPromise = new Promise<TokenSet>((resolve, reject) => {
+      let callbackHandled = false;
+      server.on('request', (request, response) => {
+        (async () => {
+          const requestUrl = new URL(request.url ?? '/', redirectUri || 'http://127.0.0.1');
+          if (requestUrl.pathname !== '/') {
+            response.writeHead(404).end('Not found');
+            return;
+          }
+
+          if (callbackHandled) {
+            response.writeHead(410).end('OAuth callback already handled.');
+            return;
+          }
+          const returnedState = requestUrl.searchParams.get('state') ?? '';
+          if (!constantTimeEquals(returnedState, state)) {
+            response.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Invalid OAuth state.');
+            return;
+          }
+          callbackHandled = true;
+
+          const oauthError = requestUrl.searchParams.get('error');
+          if (oauthError) {
+            response.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            response.end(callbackHtml('Google Drive authorization was cancelled or denied.'));
+            reject(new Error(`Google authorization failed: ${oauthError}`));
+            return;
+          }
+
+          const code = requestUrl.searchParams.get('code');
+          if (!code) {
+            response.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Missing authorization code.');
+            reject(new Error('Google did not return an authorization code.'));
+            return;
+          }
+
+          try {
+            const tokens = await GoogleDriveService.exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri });
+            response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            response.end(callbackHtml('Google Drive is connected to CloudCut.'));
+            resolve(tokens);
+          } catch (error) {
+            response.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            response.end(callbackHtml('CloudCut could not complete authorization. Return to the app for details.'));
+            reject(error instanceof Error ? error : new Error(String(error)));
+          }
+        })().catch((error: unknown) => reject(error instanceof Error ? error : new Error(String(error))));
+      });
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Could not allocate a local OAuth callback port.');
+      redirectUri = `http://127.0.0.1:${address.port}`;
+
+      const authUrl = new URL(AUTH_ENDPOINT);
+      authUrl.search = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: GOOGLE_DRIVE_READONLY_SCOPE,
+        access_type: 'offline',
+        prompt: 'consent',
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        state,
+      }).toString();
+
+      await shell.openExternal(authUrl.href);
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        timeoutHandle = setTimeout(() => reject(new Error('Google Drive authorization timed out after 5 minutes.')), AUTH_TIMEOUT_MS);
+      });
+      await Promise.race([callbackPromise, timeoutPromise]);
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      if (server.listening) {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    }
+  }
+
+  private static async exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri }: {
+    clientId: string,
+    clientSecret: string,
+    code: string,
+    codeVerifier: string,
+    redirectUri: string,
+  }): Promise<TokenSet> {
+    throwIfDisabledNetworking();
+    const response = await fetch(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        code_verifier: codeVerifier,
+        grant_type: 'authorization_code',
+        redirect_uri: redirectUri,
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) throw new Error(`Google OAuth token exchange failed (${response.status}): ${safeGoogleError(payload)}`);
+
+    const parsed = tokenResponseSchema.parse(payload);
+    if (!parsed.refresh_token) throw new Error('Google did not return a refresh token. Disconnect CloudCut from your Google Account and try again.');
+    const grantedScopes = (parsed.scope ?? '').split(' ');
+    if (!grantedScopes.includes(GOOGLE_DRIVE_READONLY_SCOPE)) {
+      throw new Error('Google Drive read-only permission was not granted.');
+    }
+
+    const tokens = tokenSetSchema.parse({
+      clientSecret,
+      accessToken: parsed.access_token,
+      refreshToken: parsed.refresh_token,
+      expiresAt: Date.now() + parsed.expires_in * 1000,
+      scope: parsed.scope,
+    });
+    await this.writeTokenVault(tokens);
+    return tokens;
+  }
+
+  private static async readTokenVault(): Promise<TokenSet | undefined> {
+    let encrypted: Buffer;
+    try {
+      encrypted = await readFile(this.getTokenFilePath());
+    } catch (error) {
+      if (isMissingFileError(error)) return undefined;
+      throw new Error('CloudCut could not read its encrypted Google Drive credentials. Reconnect Google Drive to continue.', { cause: error });
+    }
+    await this.ensureSecureStorage();
+    try {
+      const decrypted = await safeStorage.decryptStringAsync(encrypted);
+      const tokens = tokenSetSchema.parse(JSON.parse(decrypted.result) as unknown);
+      if (decrypted.shouldReEncrypt) await this.writeTokenVault(tokens);
+      return tokens;
+    } catch (error) {
+      throw new Error('CloudCut could not read its encrypted Google Drive credentials. Reconnect Google Drive to continue.', { cause: error });
+    }
+  }
+
+  private static async writeTokenVault(tokens: TokenSet) {
+    await this.ensureSecureStorage();
+    const path = this.getTokenFilePath();
+    const directory = dirname(path);
+    const temporaryPath = `${path}.tmp-${randomBytes(8).toString('hex')}`;
+    await mkdir(directory, { recursive: true });
+    const encrypted = await safeStorage.encryptStringAsync(JSON.stringify(tokenSetSchema.parse(tokens)));
+    try {
+      await writeFile(temporaryPath, encrypted, { mode: 0o600 });
+      await rename(temporaryPath, path);
+    } catch (error) {
+      await unlink(temporaryPath).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private static async clearTokenVault() {
+    await unlink(this.getTokenFilePath()).catch((error: unknown) => {
+      if (!isMissingFileError(error)) throw error;
+    });
+  }
+
+  // eslint-disable-next-line eslint/class-methods-use-this -- Shared guard for instance file operations.
+  private async requireAccessToken() {
+    throwIfDisabledNetworking();
+    const tokens = await GoogleDriveService.readTokenVault();
+    if (!tokens) throw new Error('Connect Google Drive before browsing files.');
+    return GoogleDriveService.getAccessToken(tokens);
+  }
+
+  private static async getAccessToken(tokens: TokenSet) {
+    if (tokens.expiresAt > Date.now() + 60_000) return tokens.accessToken;
+
+    const clientId = this.getClientId();
+    throwIfDisabledNetworking();
+    const response = await fetch(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: tokens.clientSecret,
+        refresh_token: tokens.refreshToken,
+        grant_type: 'refresh_token',
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      if (payload && typeof payload === 'object' && 'error' in payload && payload.error === 'invalid_grant') {
+        await this.clearTokenVault();
+        throw new Error('Google Drive authorization expired or was revoked. Connect Google Drive again.');
+      }
+      throw new Error(`Google access token refresh failed (${response.status}): ${safeGoogleError(payload)}`);
+    }
+
+    const parsed = tokenResponseSchema.parse(payload);
+    const refreshedTokens = tokenSetSchema.parse({
+      clientSecret: tokens.clientSecret,
+      accessToken: parsed.access_token,
+      refreshToken: parsed.refresh_token ?? tokens.refreshToken,
+      expiresAt: Date.now() + parsed.expires_in * 1000,
+      scope: parsed.scope ?? tokens.scope,
+    });
+    await this.writeTokenVault(refreshedTokens);
+    return refreshedTokens.accessToken;
+  }
+
+  private static async getAbout(accessToken: string): Promise<GoogleDriveUser | undefined> {
+    const params = new URLSearchParams({ fields: 'user(displayName,emailAddress,photoLink)' });
+    const payload = await this.driveRequest(`/about?${params.toString()}`, accessToken);
+    const { user } = aboutResponseSchema.parse(payload);
+    if (!user) return undefined;
+    return {
+      ...(user.displayName != null && { displayName: user.displayName }),
+      ...(user.emailAddress != null && { emailAddress: user.emailAddress }),
+      ...(user.photoLink != null && { photoLink: user.photoLink }),
+    };
+  }
+
+  private static async driveRequest(path: string, accessToken: string) {
+    throwIfDisabledNetworking();
+    const response = await fetch(`${DRIVE_API}${path}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(30_000),
+    });
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) throw new Error(`Google Drive API error (${response.status}): ${safeGoogleError(payload)}`);
+    return payload;
+  }
+}

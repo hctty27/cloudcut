@@ -3,9 +3,9 @@
 ## 1. OAuth 与凭据
 
 - Windows 本机 OAuth 使用 Authorization Code + PKCE、随机 state 和系统浏览器回调。
-- Refresh Token 只保存在 Electron 主进程可访问的安全存储中；Windows 优先使用 Electron `safeStorage`（底层依赖系统凭据保护）。
+- Refresh Token 只保存在 Electron 主进程可访问的安全存储中；使用 Electron `safeStorage` 加密独立 Token Vault，无法使用系统加密时拒绝明文降级。
 - 服务器模式使用服务器自己的 OAuth 回调和 Token Vault；凭据加密后存储，密钥通过部署环境注入，不提交仓库。
-- Access Token 只在需要时短暂使用；禁止写入日志、错误报告、任务参数或前端状态。
+- OAuth Client ID 是公开标识，保存在应用配置中；Refresh Token 和 Access Token 只保存在主进程加密 Token Vault。Access Token 只在需要时短暂使用；禁止写入日志、错误报告、任务参数或前端状态。
 - 提供断开连接和撤销授权的入口。
 - OAuth scope 遵循最小权限。完整 Drive 浏览可能需要比 Picker 文件访问更广的权限；在确定 scope 前先做 Google OAuth 验证评估。
 

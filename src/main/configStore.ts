@@ -174,6 +174,7 @@ const defaults: Config = {
   keyframesEnabled: true,
   reducedMotion: 'user',
   ffmpegHwaccel: 'none',
+  googleDriveClientId: undefined,
 };
 
 const configFileName = 'config.json'; // note: this is also hard-coded inside electron-store
