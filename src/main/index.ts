@@ -415,6 +415,7 @@ async function init() {
         checkNewVersion().then((version) => {
           newVersion = version;
           if (newVersion && mainWindow) updateMenu();
+          return version;
         }).catch((error: unknown) => logger.error('Startup update check failed', error));
       }
     });
@@ -507,7 +508,6 @@ async function init() {
     logStartupStage('window-created');
     // will also updateMenu and set about panel options
     await changeLanguage(language);
-
   } catch (err) {
     logger.error('Failed to initialize', err);
   }
