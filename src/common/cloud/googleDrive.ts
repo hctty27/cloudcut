@@ -27,6 +27,7 @@ export type GoogleDriveListFilesInput = z.input<typeof googleDriveListFilesInput
 export interface GoogleDriveUser {
   displayName?: string;
   emailAddress?: string;
+  permissionId?: string;
   photoLink?: string;
 }
 

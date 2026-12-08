@@ -9,6 +9,7 @@ import { z } from 'zod';
 import * as configStore from '../configStore.js';
 import cacheMedia from './mediaCache.js';
 import uploadDriveFile from './driveUpload.js';
+import { readPendingUpload, savePendingUpload, clearPendingUpload } from './pendingUpload.js';
 import { CACHE_DIRECTORY, EXPORT_DIRECTORY, isManagedCacheSource } from '../../common/cloud/mediaCache.js';
 import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
@@ -81,6 +82,7 @@ const aboutResponseSchema = z.object({
   user: z.object({
     displayName: z.string().optional(),
     emailAddress: z.string().optional(),
+    permissionId: z.string().optional(),
     photoLink: z.string().optional(),
   }).optional(),
 }).loose();
@@ -148,11 +150,13 @@ export default class GoogleDriveService {
 
   private async uploadVideos(paths: string[], parentId: string) {
     if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
+    if (configStore.get('allowMultipleInstances')) throw new Error('Disable multiple instances to use durable cloud uploads.');
     const controller = new AbortController();
     this.uploadController = controller;
     this.uploadProgress = { uploaded: 0, total: 0 };
     try {
       throwIfDisabledNetworking();
+      if (await readPendingUpload()) throw new Error('Resume or discard the pending upload first.');
       const tokens = await GoogleDriveService.readTokenVault();
       if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
       const mimeTypes: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.m4v': 'video/x-m4v', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t' };
@@ -164,6 +168,9 @@ export default class GoogleDriveService {
       });
       const accessToken = await this.requireAccessToken();
       const account = await GoogleDriveService.getAbout(accessToken);
+      const accountId = account?.permissionId;
+      if (!accountId) throw new Error('Could not verify the Google Drive account.');
+      const clientId = GoogleDriveService.getClientId();
       let folderName = 'My Drive (root)';
       if (parentId !== 'root') {
         const folder = z.object({ name: z.string(), mimeType: z.string(), isAppAuthorized: z.boolean().optional(), driveId: z.string().optional(), capabilities: z.object({ canAddChildren: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`/files/${parentId}?fields=name,mimeType,isAppAuthorized,driveId,capabilities(canAddChildren)&supportsAllDrives=true`, accessToken));
@@ -185,9 +192,62 @@ export default class GoogleDriveService {
         const generated = z.object({ ids: z.array(z.string()).length(1) }).parse(await GoogleDriveService.driveRequest('/files/generateIds?count=1&space=drive', await this.requireAccessToken()));
         const [fileId] = generated.ids;
         if (!fileId) throw new Error('Google Drive did not allocate a file ID.');
-        results.push(await uploadDriveFile({ ...file, fileId, ...(parentId !== 'root' && { parentId }), request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } }));
+        results.push(await uploadDriveFile({ ...file, fileId, ...(parentId !== 'root' && { parentId }), request, signal: controller.signal, onSession: async (checkpoint) => savePendingUpload({ ...file, fileId, accountId, clientId, parentId, ...checkpoint }), onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } }));
+        await clearPendingUpload();
       }
       return results;
+    } finally {
+      this.uploadController = undefined;
+    }
+  }
+
+  // eslint-disable-next-line eslint/class-methods-use-this -- Public instance API for upload recovery.
+  async getPendingUpload() {
+    const pending = await readPendingUpload();
+    if (!pending) return undefined;
+    return { name: pending.name, size: pending.size, parentId: pending.parentId };
+  }
+
+  async resumePendingUpload() {
+    if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
+    if (configStore.get('allowMultipleInstances')) throw new Error('Disable multiple instances to resume uploads.');
+    const controller = new AbortController();
+    this.uploadController = controller;
+    this.uploadProgress = { uploaded: 0, total: 0 };
+    try {
+      throwIfDisabledNetworking();
+      const pending = await readPendingUpload();
+      if (!pending) return undefined;
+      const tokens = await GoogleDriveService.readTokenVault();
+      if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
+      const account = await GoogleDriveService.getAbout(await this.requireAccessToken());
+      if (account?.permissionId !== pending.accountId || GoogleDriveService.getClientId() !== pending.clientId) throw new Error('Reconnect the original Google Drive account and OAuth client to resume.');
+      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Resume', 'Cancel'], defaultId: 1, cancelId: 1, message: pending.name, detail: 'Continue the existing upload session using the original local file and Google Drive account.' });
+      if (confirmed.response !== 0) return undefined;
+      const request = async (url: string, init: RequestInit) => {
+        throwIfDisabledNetworking();
+        const token = await this.requireAccessToken();
+        const headers = new Headers(init.headers);
+        headers.set('Authorization', `Bearer ${token}`);
+        return fetch(url, { ...init, headers });
+      };
+      const result = await uploadDriveFile({ ...pending, resume: pending, request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } });
+      await clearPendingUpload();
+      return result;
+    } finally {
+      this.uploadController = undefined;
+    }
+  }
+
+  async discardPendingUpload() {
+    if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
+    if (configStore.get('allowMultipleInstances')) throw new Error('Disable multiple instances to discard uploads.');
+    const controller = new AbortController();
+    this.uploadController = controller;
+    try {
+      if (!(await readPendingUpload())) return;
+      const confirmed = await dialog.showMessageBox({ type: 'warning', buttons: ['Forget local task', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Forget this pending upload?', detail: 'This only removes the local recovery record. If Drive already completed the upload, its file remains. Check Drive before uploading the same file again.' });
+      if (confirmed.response === 0) await clearPendingUpload();
     } finally {
       this.uploadController = undefined;
     }
@@ -217,6 +277,7 @@ export default class GoogleDriveService {
   }
 
   connect(value: unknown): Promise<GoogleDriveStatus> {
+    if (this.uploadController || this.downloadController) throw new Error('Finish the active cloud operation first.');
     if (this.connectionPromise) return this.connectionPromise;
     const clientSecret = googleDriveClientSecretSchema.parse(value);
     this.connectionPromise = this.startOAuthFlow(clientSecret)
@@ -638,13 +699,14 @@ export default class GoogleDriveService {
   }
 
   private static async getAbout(accessToken: string): Promise<GoogleDriveUser | undefined> {
-    const params = new URLSearchParams({ fields: 'user(displayName,emailAddress,photoLink)' });
+    const params = new URLSearchParams({ fields: 'user(displayName,emailAddress,photoLink,permissionId)' });
     const payload = await this.driveRequest(`/about?${params.toString()}`, accessToken);
     const { user } = aboutResponseSchema.parse(payload);
     if (!user) return undefined;
     return {
       ...(user.displayName != null && { displayName: user.displayName }),
       ...(user.emailAddress != null && { emailAddress: user.emailAddress }),
+      ...(user.permissionId != null && { permissionId: user.permissionId }),
       ...(user.photoLink != null && { photoLink: user.photoLink }),
     };
   }

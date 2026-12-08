@@ -14,6 +14,8 @@ interface UploadInput {
   mimeType: string;
   fileId: string;
   parentId?: string;
+  resume?: { session: string, size: number, mtimeMs: number };
+  onSession?: (checkpoint: { session: string, size: number, mtimeMs: number }) => Promise<void>;
   request: RequestUpload;
   signal: AbortSignal;
   onProgress?: (uploaded: number, total: number) => void;
@@ -23,7 +25,7 @@ function isRetryable(status: number) {
   return status === 429 || status >= 500;
 }
 
-export default async function uploadDriveFile({ path, name, mimeType, fileId, parentId, request, signal, onProgress }: UploadInput) {
+export default async function uploadDriveFile({ path, name, mimeType, fileId, parentId, resume, onSession, request, signal, onProgress }: UploadInput) {
   signal.throwIfAborted();
   const file = await open(path, 'r');
   try {
@@ -35,20 +37,27 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, pa
       signal.throwIfAborted();
       return request(url, { ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
     };
-    const started = await send(DRIVE_UPLOAD_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': mimeType, 'X-Upload-Content-Length': String(size) },
-      body: JSON.stringify({ id: fileId, name, mimeType, ...(parentId && { parents: [parentId] }) }),
-    });
-    await started.body?.cancel();
-    if (!started.ok) throw new Error(`Google Drive upload initialization failed (${started.status}).`);
-    const location = started.headers.get('location');
-    if (!location) throw new Error('Google Drive did not return an upload session.');
-    const session = validateUploadSession(location);
+    let session: string;
+    if (resume) {
+      if (resume.size !== size || resume.mtimeMs !== initial.mtimeMs) throw new Error('The local upload file changed.');
+      session = validateUploadSession(resume.session);
+    } else {
+      const started = await send(DRIVE_UPLOAD_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': mimeType, 'X-Upload-Content-Length': String(size) },
+        body: JSON.stringify({ id: fileId, name, mimeType, ...(parentId && { parents: [parentId] }) }),
+      });
+      await started.body?.cancel();
+      if (!started.ok) throw new Error(`Google Drive upload initialization failed (${started.status}).`);
+      const location = started.headers.get('location');
+      if (!location) throw new Error('Google Drive did not return an upload session.');
+      session = validateUploadSession(location);
+      await onSession?.({ session, size, mtimeMs: initial.mtimeMs });
+    }
 
     let committed = 0;
     let retries = 0;
-    let probing = false;
+    let probing = Boolean(resume);
     onProgress?.(0, size);
 
     while (committed < size || probing) {

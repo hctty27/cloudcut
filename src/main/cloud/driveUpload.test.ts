@@ -1,6 +1,6 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -65,6 +65,38 @@ describe('resumable Drive upload', () => {
     await expect(uploadDriveFile({ ...source, request })).resolves.toStrictEqual(result);
     expect(request).toHaveBeenCalledTimes(3);
     expect(new Headers(request.mock.calls[2]?.[1].headers).get('Content-Range')).toBe('bytes */6');
+  });
+
+  it('saves the session before sending file bytes', async () => {
+    const source = await input();
+    const info = await stat(source.path);
+    const checkpoint = vi.fn<(value: { session: string, size: number, mtimeMs: number }) => Promise<void>>().mockResolvedValue(undefined);
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(null, { headers: { Location: session } }))
+      .mockImplementationOnce(async () => {
+        expect(checkpoint).toHaveBeenCalledWith({ session, size: 6, mtimeMs: info.mtimeMs });
+        return Response.json(result);
+      });
+    await expect(uploadDriveFile({ ...source, request, onSession: checkpoint })).resolves.toStrictEqual(result);
+  });
+
+  it('resumes a saved session by probing before sending any bytes', async () => {
+    const source = await input();
+    const info = await stat(source.path);
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(null, { status: 308, headers: { Range: 'bytes=0-2' } }))
+      .mockResolvedValueOnce(Response.json(result));
+    await expect(uploadDriveFile({ ...source, request, resume: { session, size: 6, mtimeMs: info.mtimeMs } })).resolves.toStrictEqual(result);
+    expect(request.mock.calls[0]?.[0]).toBe(session);
+    expect(new Headers(request.mock.calls[0]?.[1].headers).get('Content-Range')).toBe('bytes */6');
+    expect(new Headers(request.mock.calls[1]?.[1].headers).get('Content-Range')).toBe('bytes 3-5/6');
+  });
+
+  it('rejects changed local files before sending a resume request', async () => {
+    const source = await input();
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+    await expect(uploadDriveFile({ ...source, request, resume: { session, size: 5, mtimeMs: 0 } })).rejects.toThrow(/changed/);
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('stops when a session expires instead of creating a duplicate', async () => {

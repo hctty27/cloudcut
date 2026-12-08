@@ -65,6 +65,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [connecting, setConnecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingUpload, setPendingUpload] = useState<Awaited<ReturnType<typeof mainApi.getPendingGoogleDriveUpload>>>();
   const [offerExportUpload, setOfferExportUpload] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0, active: false });
   const [uploadNotice, setUploadNotice] = useState<string>();
@@ -140,6 +141,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     try {
       const nextStatus = await mainApi.getGoogleDriveStatus();
       setOfferExportUpload(await mainApi.getCloudOfferExportUpload());
+      setPendingUpload(await mainApi.getPendingGoogleDriveUpload());
       setError(undefined);
       setStatus(nextStatus);
       setClientId(nextStatus.clientId ?? '');
@@ -214,8 +216,29 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
       setError(getErrorMessage(uploadError));
     } finally {
       setUploading(false);
+      mainApi.getPendingGoogleDriveUpload().then(setPendingUpload).catch(() => undefined);
     }
   }, [currentFolderId, stopPreview]);
+
+  const recoverUpload = useCallback(async (discard: boolean) => {
+    setUploading(true);
+    setError(undefined);
+    setUploadNotice(undefined);
+    setUploadProgress({ uploaded: 0, total: 0, active: false });
+    stopPreview();
+    try {
+      if (discard) await mainApi.discardPendingGoogleDriveUpload();
+      else {
+        const result = await mainApi.resumePendingGoogleDriveUpload();
+        if (result) setUploadNotice(result.name);
+      }
+    } catch (recoveryError) {
+      setError(getErrorMessage(recoveryError));
+    } finally {
+      setUploading(false);
+      mainApi.getPendingGoogleDriveUpload().then(setPendingUpload).catch(() => undefined);
+    }
+  }, [stopPreview]);
 
   useEffect(() => {
     if (!uploading) return undefined;
@@ -400,6 +423,13 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
+              {pendingUpload && (
+                <div style={{ padding: '.6em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
+                  <div>{t('Pending cloud upload')}: {pendingUpload.name} · {formatSize(String(pendingUpload.size))}</div>
+                  <Button disabled={uploading || downloading || connecting || previewLoading || !status.canUpload} onClick={() => recoverUpload(false).catch(() => undefined)}>{t('Resume upload')}</Button>
+                  <Button disabled={uploading || downloading || connecting || previewLoading} onClick={() => recoverUpload(true).catch(() => undefined)}>{t('Forget pending upload')}</Button>
+                </div>
+              )}
               {status.canUpload && (
                 <label htmlFor="cloud-offer-export-upload">
                   <input
