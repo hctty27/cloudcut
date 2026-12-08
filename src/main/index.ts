@@ -44,6 +44,10 @@ import { downloadMediaUrl } from './ffmpeg.js';
 import { hasDisabledNetworking, setDisableNetworking } from './networking.js';
 import GoogleDriveService from './cloud/googleDrive.js';
 
+const googleDriveService = new GoogleDriveService();
+
+electron.protocol.registerSchemesAsPrivileged([{ scheme: 'cloudcut-media', privileges: { standard: true, secure: true, stream: true } }]);
+
 
 electronUnhandled({ showDialog: true, logger: (err) => logger.error('electron-unhandled', err) });
 
@@ -392,6 +396,7 @@ async function init() {
 
     logger.info('Waiting for app to become ready');
     await readyPromise;
+    electron.protocol.handle('cloudcut-media', (request) => googleDriveService.handlePreview(request));
 
     // https://www.electronjs.org/docs/latest/tutorial/dark-mode
     // also affects what `prefers-color-scheme` reports in the renderer
@@ -471,7 +476,6 @@ function sendOsNotification(options: NotificationConstructorOptions) {
   notification.show();
 }
 
-const googleDriveService = new GoogleDriveService();
 
 const remoteApi = {
   setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId),
@@ -481,6 +485,8 @@ const remoteApi = {
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
   downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
+  openGoogleDrivePreview: (id: unknown) => googleDriveService.openPreview(id),
+  closeGoogleDrivePreview: () => googleDriveService.closePreview(),
   pathExists,
   downloadMediaUrl,
   fileTypeFromFile,

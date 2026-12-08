@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
 import cacheMedia from './mediaCache.js';
+import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
   GOOGLE_DRIVE_READONLY_SCOPE,
@@ -133,6 +134,8 @@ export default class GoogleDriveService {
 
   private downloading = false;
 
+  private readonly preview = new MediaPreview();
+
   async setClientId(value: unknown) {
     if (this.connectionPromise) throw new Error('Google Drive authorization is already in progress.');
     const clientId = googleDriveClientIdSchema.parse(value);
@@ -166,6 +169,7 @@ export default class GoogleDriveService {
   }
 
   async disconnect() {
+    this.preview.close();
     if (this.connectionPromise) throw new Error('Wait for Google Drive authorization to finish before disconnecting.');
     let tokens: TokenSet | undefined;
     try {
@@ -189,6 +193,28 @@ export default class GoogleDriveService {
     await GoogleDriveService.clearTokenVault();
     const clientId = configStore.get('googleDriveClientId');
     return { configured: Boolean(clientId), ...(clientId && { clientId }), connected: false };
+  }
+
+  async openPreview(value: unknown) {
+    const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
+    const accessToken = await this.requireAccessToken();
+    const metadata = z.object({ mimeType: z.string(), capabilities: z.object({ canDownload: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`/files/${id}?fields=mimeType,capabilities(canDownload)&supportsAllDrives=true`, accessToken));
+    if (!/^video\/[a-z0-9.+-]+$/i.test(metadata.mimeType) || !metadata.capabilities.canDownload) throw new Error('Only downloadable videos can be previewed.');
+    return this.preview.open(id, metadata.mimeType);
+  }
+
+  closePreview() {
+    this.preview.close();
+  }
+
+  handlePreview(request: Request): Promise<Response> {
+    return this.preview.handle(request, async (id, range, signal) => {
+      const accessToken = await this.requireAccessToken();
+      return fetch(`${DRIVE_API}/files/${id}?alt=media&supportsAllDrives=true`, {
+        headers: { Authorization: `Bearer ${accessToken}`, Range: range },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60 * 60 * 1000)]),
+      });
+    });
   }
 
   async downloadVideo(value: unknown) {
