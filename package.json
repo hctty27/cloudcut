@@ -537,7 +537,7 @@
     },
     "portable": {
       "artifactName": "${productName}-Portable-${version}-${arch}.${ext}",
-      "unpackDirName": false
+      "unpackDirName": true
     },
     "publish": {
       "provider": "github",
