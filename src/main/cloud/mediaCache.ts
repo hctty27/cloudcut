@@ -29,6 +29,10 @@ async function findReusableSource(root: string, prefix: string, fileName: string
   return undefined;
 }
 
+export function isUserDownloadCancellation(error: unknown, signal: AbortSignal) {
+  return signal.aborted && error instanceof Error && error.name === 'AbortError';
+}
+
 export default async function cacheMedia({ root, name, size, md5, fileId, response, signal, onProgress, limitBytes = CACHE_LIMIT_BYTES }: {
   root: string,
   name: string,

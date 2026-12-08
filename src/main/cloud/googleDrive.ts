@@ -7,7 +7,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
-import cacheMedia from './mediaCache.js';
+import cacheMedia, { isUserDownloadCancellation } from './mediaCache.js';
 import uploadDriveFile from './driveUpload.js';
 import { readUploadLedger, saveUploadLedger } from './pendingUpload.js';
 import { completeUpload } from './uploadLedger.js';
@@ -457,7 +457,11 @@ export default class GoogleDriveService {
         response: async () => fetch(`${DRIVE_API}${path}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60 * 60 * 1000)]) }),
       });
       await mkdir(join(base, EXPORT_DIRECTORY, basename(dirname(cachedPath))), { recursive: true });
+      controller.signal.throwIfAborted();
       return cachedPath;
+    } catch (error) {
+      if (isUserDownloadCancellation(error, controller.signal)) return undefined;
+      throw error;
     } finally {
       this.downloadController = undefined;
     }

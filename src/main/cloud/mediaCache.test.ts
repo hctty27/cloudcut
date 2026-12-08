@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
-import cacheMedia from './mediaCache.js';
+import cacheMedia, { isUserDownloadCancellation } from './mediaCache.js';
 
 const roots: string[] = [];
 
@@ -20,6 +20,16 @@ afterEach(async () => {
 });
 
 describe('streamed local cache', () => {
+  it('distinguishes user cancellation from timeouts and real failures', () => {
+    const controller = new AbortController();
+    const abort = new DOMException('Aborted', 'AbortError');
+    expect(isUserDownloadCancellation(abort, controller.signal)).toBe(false);
+    controller.abort();
+    expect(isUserDownloadCancellation(abort, controller.signal)).toBe(true);
+    expect(isUserDownloadCancellation(new DOMException('Timed out', 'TimeoutError'), controller.signal)).toBe(false);
+    expect(isUserDownloadCancellation(new Error('Disk cleanup failed'), controller.signal)).toBe(false);
+  });
+
   it('writes a verified video without retaining partial files', async () => {
     const root = await createRoot();
     const body = 'video bytes';

@@ -339,6 +339,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     setError(undefined);
     try {
       const path = await mainApi.downloadGoogleDriveVideo(file.id);
+      if (path == null) return;
       onOpenChange(false);
       await onOpenCloudFile(path);
     } catch (downloadError) {
