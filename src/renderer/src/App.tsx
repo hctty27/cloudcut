@@ -1215,6 +1215,12 @@ function App() {
       const exportedPaths = willMerge && mergedOutFilePath != null ? [mergedOutFilePath] : outFiles.map((f) => f.path);
       const [revealPath] = exportedPaths;
       invariant(revealPath != null);
+      // Cloud upload is an optional follow-up; a failure must not invalidate the local export.
+      try {
+        await mainApi.offerGoogleDriveExportUpload({ sourcePath: filePath, paths: exportedPaths });
+      } catch {
+        errorToast(t('Cloud upload failed. Your local export is safe.'));
+      }
       if (!hideAllNotifications) {
         showOsNotification(i18n.t('Export finished'));
         openCutFinishedDialog({ filePath: revealPath, warnings: [...warnings], notices: [...notices] });

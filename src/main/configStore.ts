@@ -175,6 +175,7 @@ const defaults: Config = {
   reducedMotion: 'user',
   ffmpegHwaccel: 'none',
   googleDriveClientId: undefined,
+  cloudOfferExportUpload: false,
   cloudCacheLimitGiB: 10,
   cloudCacheAutoTrim: false,
   cloudCacheClearOnLaunch: false,

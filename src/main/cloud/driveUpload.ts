@@ -13,6 +13,7 @@ interface UploadInput {
   name: string;
   mimeType: string;
   fileId: string;
+  parentId?: string;
   request: RequestUpload;
   signal: AbortSignal;
   onProgress?: (uploaded: number, total: number) => void;
@@ -22,7 +23,7 @@ function isRetryable(status: number) {
   return status === 429 || status >= 500;
 }
 
-export default async function uploadDriveFile({ path, name, mimeType, fileId, request, signal, onProgress }: UploadInput) {
+export default async function uploadDriveFile({ path, name, mimeType, fileId, parentId, request, signal, onProgress }: UploadInput) {
   signal.throwIfAborted();
   const file = await open(path, 'r');
   try {
@@ -37,7 +38,7 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, re
     const started = await send(DRIVE_UPLOAD_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': mimeType, 'X-Upload-Content-Length': String(size) },
-      body: JSON.stringify({ id: fileId, name, mimeType }),
+      body: JSON.stringify({ id: fileId, name, mimeType, ...(parentId && { parents: [parentId] }) }),
     });
     await started.body?.cancel();
     if (!started.ok) throw new Error(`Google Drive upload initialization failed (${started.status}).`);

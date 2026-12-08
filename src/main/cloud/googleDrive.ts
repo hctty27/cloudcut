@@ -2,14 +2,14 @@
 import { dialog, safeStorage, shell } from 'electron';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
 import cacheMedia from './mediaCache.js';
 import uploadDriveFile from './driveUpload.js';
-import { CACHE_DIRECTORY, EXPORT_DIRECTORY } from '../../common/cloud/mediaCache.js';
+import { CACHE_DIRECTORY, EXPORT_DIRECTORY, isManagedCacheSource } from '../../common/cloud/mediaCache.js';
 import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
@@ -146,6 +146,53 @@ export default class GoogleDriveService {
 
   private uploadProgress = { uploaded: 0, total: 0 };
 
+  private async uploadVideos(paths: string[], parentId: string) {
+    if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
+    const controller = new AbortController();
+    this.uploadController = controller;
+    this.uploadProgress = { uploaded: 0, total: 0 };
+    try {
+      throwIfDisabledNetworking();
+      const tokens = await GoogleDriveService.readTokenVault();
+      if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
+      const mimeTypes: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.m4v': 'video/x-m4v', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t' };
+      const files = paths.map((path) => {
+        const name = basename(path);
+        const mimeType = mimeTypes[extname(name).toLowerCase()];
+        if (!mimeType) throw new Error('Choose a supported video file.');
+        return { path, name, mimeType };
+      });
+      const accessToken = await this.requireAccessToken();
+      const account = await GoogleDriveService.getAbout(accessToken);
+      let folderName = 'My Drive (root)';
+      if (parentId !== 'root') {
+        const folder = z.object({ name: z.string(), mimeType: z.string(), isAppAuthorized: z.boolean().optional(), driveId: z.string().optional(), capabilities: z.object({ canAddChildren: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`/files/${parentId}?fields=name,mimeType,isAppAuthorized,driveId,capabilities(canAddChildren)&supportsAllDrives=true`, accessToken));
+        if (folder.mimeType !== 'application/vnd.google-apps.folder' || !folder.isAppAuthorized || !folder.capabilities.canAddChildren || folder.driveId) throw new Error('This folder is not authorized for upload. Choose My Drive root or an app-authorized folder.');
+        folderName = folder.name;
+      }
+      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Upload', 'Cancel'], defaultId: 1, cancelId: 1, message: files.map((file) => file.name).join('\n'), detail: `Account: ${account?.emailAddress ?? account?.displayName ?? 'Google Drive'}\nDestination: ${folderName}\nCreates new files only. Local exports remain unchanged.` });
+      if (confirmed.response !== 0) return undefined;
+      const request = async (url: string, init: RequestInit) => {
+        throwIfDisabledNetworking();
+        const token = await this.requireAccessToken();
+        const headers = new Headers(init.headers);
+        headers.set('Authorization', `Bearer ${token}`);
+        return fetch(url, { ...init, headers });
+      };
+      const results = [];
+      for (const file of files) {
+        controller.signal.throwIfAborted();
+        const generated = z.object({ ids: z.array(z.string()).length(1) }).parse(await GoogleDriveService.driveRequest('/files/generateIds?count=1&space=drive', await this.requireAccessToken()));
+        const [fileId] = generated.ids;
+        if (!fileId) throw new Error('Google Drive did not allocate a file ID.');
+        results.push(await uploadDriveFile({ ...file, fileId, ...(parentId !== 'root' && { parentId }), request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } }));
+      }
+      return results;
+    } finally {
+      this.uploadController = undefined;
+    }
+  }
+
   async setClientId(value: unknown) {
     if (this.connectionPromise || this.uploadController) throw new Error('Finish the active cloud operation first.');
     const clientId = googleDriveClientIdSchema.parse(value);
@@ -226,41 +273,28 @@ export default class GoogleDriveService {
     this.uploadController?.abort();
   }
 
-  async chooseAndUploadVideo() {
-    if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
-    const controller = new AbortController();
-    this.uploadController = controller;
-    this.uploadProgress = { uploaded: 0, total: 0 };
-    try {
-      throwIfDisabledNetworking();
-      const tokens = await GoogleDriveService.readTokenVault();
-      if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
-      const selected = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'ts', 'm2ts'] }] });
-      const [path] = selected.filePaths;
-      if (selected.canceled || !path) return undefined;
-      const name = basename(path);
-      const mimeTypes: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.m4v': 'video/x-m4v', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t' };
-      const mimeType = mimeTypes[extname(name).toLowerCase()];
-      if (!mimeType) throw new Error('Choose a supported video file.');
-      const account = await GoogleDriveService.getAbout(await this.requireAccessToken());
-      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Upload', 'Cancel'], defaultId: 1, cancelId: 1, message: name, detail: `Account: ${account?.emailAddress ?? account?.displayName ?? 'Google Drive'}\nCreate a new file in My Drive (root). The local file and existing cloud files will not be overwritten.` });
-      if (confirmed.response !== 0) return undefined;
-      controller.signal.throwIfAborted();
-      const request = async (url: string, init: RequestInit) => {
-        throwIfDisabledNetworking();
-        const accessToken = await this.requireAccessToken();
-        const headers = new Headers(init.headers);
-        headers.set('Authorization', `Bearer ${accessToken}`);
-        return fetch(url, { ...init, headers });
-      };
-      const accessToken = await this.requireAccessToken();
-      const generated = z.object({ ids: z.array(z.string()).length(1) }).parse(await GoogleDriveService.driveRequest('/files/generateIds?count=1&space=drive', accessToken));
-      const [fileId] = generated.ids;
-      if (!fileId) throw new Error('Google Drive did not allocate a file ID.');
-      return await uploadDriveFile({ path, name, mimeType, fileId, request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } });
-    } finally {
-      this.uploadController = undefined;
+  async chooseAndUploadVideo(value: unknown) {
+    const parentId = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
+    const selected = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'ts', 'm2ts'] }] });
+    const [path] = selected.filePaths;
+    if (selected.canceled || !path) return undefined;
+    return (await this.uploadVideos([path], parentId))?.[0];
+  }
+
+  async offerExportUpload(value: unknown) {
+    if (!configStore.get('cloudOfferExportUpload')) return;
+    const { sourcePath, paths } = z.object({ sourcePath: z.string(), paths: z.array(z.string()).min(1).max(100) }).strict().parse(value);
+    const directory = dirname(sourcePath);
+    const base = dirname(configStore.getConfigPath());
+    if (!isManagedCacheSource(basename(dirname(directory)), basename(directory), basename(sourcePath)) || dirname(directory) !== join(base, CACHE_DIRECTORY)) return;
+    const exportDirectory = join(base, EXPORT_DIRECTORY, basename(directory));
+    const canonicalDirectory = await realpath(exportDirectory);
+    if (canonicalDirectory !== exportDirectory) throw new Error('Unexpected cloud export directory.');
+    for (const path of paths) {
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || dirname(await realpath(path)) !== canonicalDirectory) throw new Error('Only managed cloud exports can be offered for upload.');
     }
+    await this.uploadVideos(paths, 'root');
   }
 
   async openPreview(value: unknown) {

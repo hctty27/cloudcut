@@ -65,6 +65,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [connecting, setConnecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [offerExportUpload, setOfferExportUpload] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0, active: false });
   const [uploadNotice, setUploadNotice] = useState<string>();
   const [downloadProgress, setDownloadProgress] = useState({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
@@ -138,6 +139,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const refreshStatus = useCallback(async () => {
     try {
       const nextStatus = await mainApi.getGoogleDriveStatus();
+      setOfferExportUpload(await mainApi.getCloudOfferExportUpload());
       setError(undefined);
       setStatus(nextStatus);
       setClientId(nextStatus.clientId ?? '');
@@ -206,14 +208,14 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     setError(undefined);
     stopPreview();
     try {
-      const result = await mainApi.chooseAndUploadGoogleDriveVideo();
+      const result = await mainApi.chooseAndUploadGoogleDriveVideo(currentFolderId);
       if (result) setUploadNotice(result.name);
     } catch (uploadError) {
       setError(getErrorMessage(uploadError));
     } finally {
       setUploading(false);
     }
-  }, [stopPreview]);
+  }, [currentFolderId, stopPreview]);
 
   useEffect(() => {
     if (!uploading) return undefined;
@@ -394,13 +396,27 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 <strong>{status.user?.emailAddress ?? t('Google Drive connected')}</strong>
                 <span style={{ flex: 1 }} />
                 {!status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => enableUpload().catch(() => undefined)}>{t('Enable upload permission')}</Button>}
-                {status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => uploadVideo().catch(() => undefined)}>{t('Upload local video to My Drive')}</Button>}
+                {status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading || Boolean(selectedDriveId)} onClick={() => uploadVideo().catch(() => undefined)}>{t('Upload local video to current folder')}</Button>}
                 <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
+              {status.canUpload && (
+                <label htmlFor="cloud-offer-export-upload">
+                  <input
+                    id="cloud-offer-export-upload"
+                    type="checkbox"
+                    checked={offerExportUpload}
+                    disabled={uploading || connecting}
+                    onChange={(event) => {
+                      const value = event.target.checked;
+                      (async () => { await mainApi.setCloudOfferExportUpload(value); setOfferExportUpload(value); })().catch((preferenceError: unknown) => setError(getErrorMessage(preferenceError)));
+                    }}
+                  /> {t('Offer upload to My Drive after cloud video export')}
+                </label>
+              )}
               {uploading && (
                 <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
-                  <span>{t('Uploading new video to My Drive')}</span>
+                  <span>{t('Uploading new video to Google Drive')}</span>
                   <progress aria-label={t('Upload progress')} max={uploadProgress.total || 1} value={uploadProgress.uploaded} />
                   <span>{formatSize(String(uploadProgress.uploaded))} / {formatSize(String(uploadProgress.total))}</span>
                   <Button onClick={() => mainApi.cancelGoogleDriveUpload().catch((cancelError: unknown) => setError(getErrorMessage(cancelError)))}>{t('Cancel upload')}</Button>

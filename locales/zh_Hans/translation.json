@@ -1188,5 +1188,9 @@
   "Uploading new video to My Drive": "正在上传新视频到我的云端硬盘",
   "Upload progress": "上传进度",
   "Cancel upload": "取消上传",
-  "Upload finished": "上传完成"
+  "Upload finished": "上传完成",
+  "Upload local video to current folder": "上传本地视频到当前目录",
+  "Uploading new video to Google Drive": "正在上传新视频到 Google 云端硬盘",
+  "Offer upload to My Drive after cloud video export": "云盘视频导出完成后提示上传到我的云端硬盘",
+  "Cloud upload failed. Your local export is safe.": "云盘上传失败，本地剪辑结果已保留。"
 }

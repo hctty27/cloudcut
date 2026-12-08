@@ -47,6 +47,15 @@ describe('resumable Drive upload', () => {
     expect(progress).toStrictEqual([0, 3, 6]);
   });
 
+  it('includes only the explicitly selected parent when creating a new file', async () => {
+    const source = await input();
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(null, { headers: { Location: session } }))
+      .mockResolvedValueOnce(Response.json(result));
+    await expect(uploadDriveFile({ ...source, request, parentId: 'folder-id' })).resolves.toStrictEqual(result);
+    expect(request.mock.calls[0]?.[1].body).toBe(JSON.stringify({ id: 'new-id', name: 'clip.mp4', mimeType: 'video/mp4', parents: ['folder-id'] }));
+  });
+
   it('probes the same session after an interrupted response', async () => {
     const source = await input();
     const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
