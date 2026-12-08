@@ -4,7 +4,7 @@
   "desktopName": "cc.hcsi.cloudcut.desktop",
   "description": "Desktop video editor based on LosslessCut",
   "copyright": "Copyright (c) 2016-2026 Mikael Finstad; CloudCut modifications (c) 2026 hctty27",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "./out/main/index.js",
   "homepage": "https://cloudcut.hcsi.cc",
   "type": "module",
@@ -24,7 +24,7 @@
     "lint": "oxlint --type-aware --deny-warnings --ignore-pattern 'website/**' && oxlint --deny-warnings website",
     "check": "yarn tsc && yarn lint && yarn test run && yarn build && yarn check-licenses && yarn scan-i18n && yarn dedupe --check && yarn generate-docs",
     "pack-mac": "yarn build && electron-builder --mac dmg",
-    "pack-win": "yarn build && electron-builder --win nsis portable --x64 --publish never",
+    "pack-win": "yarn build && electron-builder --win nsis portable zip --x64 --publish never",
     "postinstall": "electron-builder install-app-deps",
     "version": "node script/postversion.ts && git add cc.hcsi.cloudcut.appdata.xml",
     "pack-linux": "yarn build && electron-builder --linux",
@@ -330,9 +330,11 @@
       }
     },
     "win": {
+      "artifactName": "CloudCut-ZIP-${version}-${arch}.${ext}",
       "target": [
         "nsis",
-        "portable"
+        "portable",
+        "zip"
       ],
       "extraResources": [
         {
