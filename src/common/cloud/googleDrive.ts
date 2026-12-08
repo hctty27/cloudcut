@@ -8,6 +8,8 @@ export const googleDriveClientIdSchema = z.string()
   .max(512)
   .regex(/\.apps\.googleusercontent\.com$/i, 'Enter a Google OAuth Desktop client ID');
 
+export const googleDriveClientSecretSchema = z.string().trim().min(1).max(512);
+
 export const googleDriveListFilesInputSchema = z.object({
   parentId: z.string().trim().min(1).max(1024).default('root'),
   driveId: z.string().trim().min(1).max(1024).optional(),

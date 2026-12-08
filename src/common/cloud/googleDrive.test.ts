@@ -5,10 +5,16 @@ import {
   buildGoogleDriveFilesQuery,
   escapeGoogleDriveQueryValue,
   googleDriveClientIdSchema,
+  googleDriveClientSecretSchema,
   googleDriveListFilesInputSchema,
 } from './googleDrive.js';
 
 describe('Google Drive schemas', () => {
+  it('requires a nonempty desktop client secret', () => {
+    expect(googleDriveClientSecretSchema.parse(' test-placeholder ')).toBe('test-placeholder');
+    expect(() => googleDriveClientSecretSchema.parse(' ')).toThrow(/.+/);
+  });
+
   it('accepts a Google OAuth client ID and rejects unrelated values', () => {
     expect(googleDriveClientIdSchema.parse('123456789-example.apps.googleusercontent.com')).toBe('123456789-example.apps.googleusercontent.com');
     expect(() => googleDriveClientIdSchema.parse('not-a-client-id')).toThrow(/.+/);

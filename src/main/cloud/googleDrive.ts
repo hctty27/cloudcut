@@ -12,6 +12,7 @@ import {
   GOOGLE_DRIVE_READONLY_SCOPE,
   buildGoogleDriveFilesQuery,
   googleDriveClientIdSchema,
+  googleDriveClientSecretSchema,
   googleDriveListFilesInputSchema,
 } from '../../common/cloud/googleDrive.js';
 import type {
@@ -23,6 +24,7 @@ import type {
 } from '../../common/cloud/googleDrive.js';
 
 const tokenSetSchema = z.object({
+  clientSecret: googleDriveClientSecretSchema,
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),
   expiresAt: z.number().int().positive(),
@@ -151,9 +153,10 @@ export default class GoogleDriveService {
     return { configured, ...(clientId && { clientId }), connected: true, ...(user && { user }) };
   }
 
-  connect(): Promise<GoogleDriveStatus> {
+  connect(value: unknown): Promise<GoogleDriveStatus> {
     if (this.connectionPromise) return this.connectionPromise;
-    this.connectionPromise = this.startOAuthFlow()
+    const clientSecret = googleDriveClientSecretSchema.parse(value);
+    this.connectionPromise = this.startOAuthFlow(clientSecret)
       .then(async () => this.getStatus())
       .finally(() => { this.connectionPromise = undefined; });
     return this.connectionPromise;
@@ -236,7 +239,7 @@ export default class GoogleDriveService {
   }
 
   // eslint-disable-next-line unicorn-js/consistent-class-member-order, eslint/class-methods-use-this -- Keep OAuth beside its instance connection lifecycle.
-  private async startOAuthFlow() {
+  private async startOAuthFlow(clientSecret: string) {
     throwIfDisabledNetworking();
     const clientId = GoogleDriveService.getClientId();
     await GoogleDriveService.ensureSecureStorage();
@@ -286,7 +289,7 @@ export default class GoogleDriveService {
           }
 
           try {
-            const tokens = await GoogleDriveService.exchangeCode({ clientId, code, codeVerifier, redirectUri });
+            const tokens = await GoogleDriveService.exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri });
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             response.end(callbackHtml('Google Drive is connected to CloudCut.'));
             resolve(tokens);
@@ -334,8 +337,9 @@ export default class GoogleDriveService {
     }
   }
 
-  private static async exchangeCode({ clientId, code, codeVerifier, redirectUri }: {
+  private static async exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri }: {
     clientId: string,
+    clientSecret: string,
     code: string,
     codeVerifier: string,
     redirectUri: string,
@@ -346,6 +350,7 @@ export default class GoogleDriveService {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: clientId,
+        client_secret: clientSecret,
         code,
         code_verifier: codeVerifier,
         grant_type: 'authorization_code',
@@ -364,6 +369,7 @@ export default class GoogleDriveService {
     }
 
     const tokens = tokenSetSchema.parse({
+      clientSecret,
       accessToken: parsed.access_token,
       refreshToken: parsed.refresh_token,
       expiresAt: Date.now() + parsed.expires_in * 1000,
@@ -432,6 +438,7 @@ export default class GoogleDriveService {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: clientId,
+        client_secret: tokens.clientSecret,
         refresh_token: tokens.refreshToken,
         grant_type: 'refresh_token',
       }),
@@ -448,6 +455,7 @@ export default class GoogleDriveService {
 
     const parsed = tokenResponseSchema.parse(payload);
     const refreshedTokens = tokenSetSchema.parse({
+      clientSecret: tokens.clientSecret,
       accessToken: parsed.access_token,
       refreshToken: parsed.refresh_token ?? tokens.refreshToken,
       expiresAt: Date.now() + parsed.expires_in * 1000,

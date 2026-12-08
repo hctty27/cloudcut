@@ -51,6 +51,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
   const { t } = useTranslation();
   const [status, setStatus] = useState<GoogleDriveStatus>();
   const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
   const [drives, setDrives] = useState<GoogleSharedDrive[]>([]);
   const [selectedDriveId, setSelectedDriveId] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([{ id: 'root', name: 'My Drive' }]);
@@ -125,7 +126,8 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     setError(undefined);
     try {
       await mainApi.setGoogleDriveClientId(clientId);
-      const nextStatus = await mainApi.connectGoogleDrive();
+      const nextStatus = await mainApi.connectGoogleDrive(clientSecret);
+      setClientSecret('');
       setStatus(nextStatus);
       setClientId(nextStatus.clientId ?? clientId);
       const sharedDrives = await mainApi.listGoogleSharedDrives();
@@ -138,7 +140,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     } finally {
       setConnecting(false);
     }
-  }, [clientId, loadFiles]);
+  }, [clientId, clientSecret, loadFiles]);
 
   const disconnect = useCallback(async () => {
     setLoading(true);
@@ -214,6 +216,17 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                 spellCheck={false}
                 style={{ width: '100%', padding: '.65em', boxSizing: 'border-box' }}
               />
+              <label htmlFor="google-drive-client-secret">{t('Google OAuth Desktop client secret')}</label>
+              <input
+                id="google-drive-client-secret"
+                type="password"
+                value={clientSecret}
+                onChange={(event) => setClientSecret(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={connecting}
+                style={{ width: '100%', padding: '.65em', boxSizing: 'border-box' }}
+              />
               <div style={{ color: 'var(--gray-11)', fontSize: '.9em', whiteSpace: 'normal' }}>
                 {t('Create a CloudCut-specific Desktop OAuth client in Google Cloud Console. Do not reuse credentials created for another app.')}
               </div>
@@ -224,7 +237,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                 <Button onClick={() => mainApi.openExternal('https://console.cloud.google.com/auth/clients')}>
                   {t('Open Google Cloud Console')}
                 </Button>
-                <DialogButton primary disabled={!clientId.trim() || connecting} onClick={() => connect().catch(() => undefined)}>
+                <DialogButton primary disabled={!clientId.trim() || !clientSecret.trim() || connecting} onClick={() => connect().catch(() => undefined)}>
                   {t(connecting ? 'Connecting…' : 'Save and connect')}
                 </DialogButton>
               </Dialog.ButtonRow>
