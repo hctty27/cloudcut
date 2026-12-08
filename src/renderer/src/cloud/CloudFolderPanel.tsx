@@ -66,7 +66,7 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
 
   const jump = useCallback((direction: number, alsoOpen: boolean) => {
     if (disabled || activeRef.current) return;
-    const file = folder.files[currentIndex < 0 ? 0 : currentIndex + direction];
+    const file = folder.files[currentIndex === -1 ? 0 : currentIndex + direction];
     if (!file) return;
     setSelectedId(file.id);
     if (alsoOpen) openFile(file).catch(() => undefined);
