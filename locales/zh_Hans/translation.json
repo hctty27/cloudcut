@@ -1172,5 +1172,8 @@
   "Videos are downloaded automatically into a bounded local cache before editing. Source files on Google Drive remain unchanged.": "剪辑前自动下载视频到有容量限制的本地缓存，云盘源文件保持不变。",
   "Preview cloud video": "云端视频预览",
   "Close preview": "关闭预览",
-  "Preview unavailable. Download the video to edit it instead.": "无法预览，请下载视频进行剪辑。"
+  "Preview unavailable. Download the video to edit it instead.": "无法预览，请下载视频进行剪辑。",
+  "Download progress": "下载进度",
+  "Cancel download": "取消下载",
+  "Estimated time remaining": "预计剩余时间"
 }

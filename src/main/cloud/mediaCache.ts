@@ -18,13 +18,16 @@ async function directoryBytes(path: string): Promise<number> {
   return size;
 }
 
-export default async function cacheMedia({ root, name, size, md5, response }: {
+export default async function cacheMedia({ root, name, size, md5, response, signal, onProgress }: {
   root: string,
   name: string,
   size: number,
   md5?: string | undefined,
   response: () => Promise<Response>,
+  signal?: AbortSignal,
+  onProgress?: (received: number, total: number) => void,
 }) {
+  signal?.throwIfAborted();
   await mkdir(root, { recursive: true });
   if (!Number.isSafeInteger(size) || size <= 0 || size > CACHE_LIMIT_BYTES) throw new Error('Invalid or oversized cloud video.');
   if (await directoryBytes(root) + size > CACHE_LIMIT_BYTES) throw new Error('CloudCut cache limit reached. Free space in the cache folder after closing media.');
@@ -36,6 +39,8 @@ export default async function cacheMedia({ root, name, size, md5, response }: {
   let received = 0;
   const hash = createHash('md5');
   try {
+    signal?.throwIfAborted();
+    onProgress?.(0, size);
     const res = await response();
     if (!res.ok || !res.body) {
       await res.body?.cancel();
@@ -49,10 +54,12 @@ export default async function cacheMedia({ root, name, size, md5, response }: {
           return;
         }
         hash.update(chunk);
+        onProgress?.(received, size);
         callback(null, chunk);
       },
     });
-    await pipeline(Readable.fromWeb(res.body), limiter, createWriteStream(temporary, { flags: 'wx' }));
+    await pipeline(Readable.fromWeb(res.body), limiter, createWriteStream(temporary, { flags: 'wx' }), { signal });
+    signal?.throwIfAborted();
     if (received !== size || (md5 && hash.digest('hex') !== md5.toLowerCase())) throw new Error('Cloud video download failed integrity verification.');
     await rename(temporary, destination);
     return destination;

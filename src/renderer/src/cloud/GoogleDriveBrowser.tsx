@@ -64,6 +64,8 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [loading, setLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
+  const [cancelling, setCancelling] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [videosOnly, setVideosOnly] = useState(true);
@@ -217,9 +219,24 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     }
   }, []);
 
+  useEffect(() => {
+    if (!downloading) return undefined;
+    let disposed = false;
+    const timer = window.setInterval(() => {
+      (async () => { const progress = await mainApi.getGoogleDriveDownloadProgress(); if (!disposed) setDownloadProgress(progress); })().catch(() => undefined);
+    }, 300);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [downloading]);
+
+  const elapsedSeconds = Math.max(1, downloadProgress.elapsedMs / 1000);
+  const downloadSpeed = downloadProgress.received / elapsedSeconds;
+  const remainingSeconds = downloadSpeed > 0 ? Math.max(0, (downloadProgress.total - downloadProgress.received) / downloadSpeed) : 0;
+
   const openVideo = useCallback(async (file: GoogleDriveFile) => {
     stopPreview();
+    setDownloadProgress({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
     setDownloading(true);
+    setCancelling(false);
     setError(undefined);
     try {
       const path = await mainApi.downloadGoogleDriveVideo(file.id);
@@ -229,6 +246,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
       setError(getErrorMessage(downloadError));
     } finally {
       setDownloading(false);
+      setCancelling(false);
     }
   }, [onOpenChange, onOpenCloudFile, stopPreview]);
 
@@ -328,7 +346,15 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
               </div>
 
               <label htmlFor="cloud-videos-only"><input id="cloud-videos-only" type="checkbox" checked={videosOnly} onChange={(event) => setVideosOnly(event.target.checked)} /> {t('Videos only (keep folders)')}</label>
-              {downloading && <p role="status">{t('Downloading video to local cache. Please keep this window open.')}</p>}
+              {downloading && (
+                <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
+                  <span>{t('Downloading video to local cache. Please keep this window open.')}</span>
+                  <progress aria-label={t('Download progress')} max={downloadProgress.total || 1} value={downloadProgress.received} style={{ width: '100%' }} />
+                  <span>{downloadProgress.total > 0 ? `${((downloadProgress.received / downloadProgress.total) * 100).toFixed(1)}% · ${formatSize(String(downloadProgress.received))} / ${formatSize(String(downloadProgress.total))}` : t('Loading…')}</span>
+                  {downloadSpeed > 0 && <span>{formatSize(String(downloadSpeed))}/s · {t('Estimated time remaining')}: {formatDuration(String(remainingSeconds * 1000))}</span>}
+                  <Button disabled={cancelling} onClick={() => { setCancelling(true); mainApi.cancelGoogleDriveDownload().catch((cancelError: unknown) => { setError(getErrorMessage(cancelError)); setCancelling(false); }); }}>{t('Cancel download')}</Button>
+                </div>
+              )}
               <div style={{ minHeight: '15em', maxHeight: '38vh', overflow: 'auto', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
                 {loading && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('Loading…')}</div>}
                 {!loading && files.length === 0 && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('This folder is empty.')}</div>}

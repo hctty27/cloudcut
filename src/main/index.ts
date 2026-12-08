@@ -485,6 +485,8 @@ const remoteApi = {
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
   downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
+  getGoogleDriveDownloadProgress: () => googleDriveService.getDownloadProgress(),
+  cancelGoogleDriveDownload: () => googleDriveService.cancelDownload(),
   openGoogleDrivePreview: (id: unknown) => googleDriveService.openPreview(id),
   closeGoogleDrivePreview: () => googleDriveService.closePreview(),
   pathExists,

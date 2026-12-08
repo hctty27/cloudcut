@@ -34,6 +34,20 @@ describe('streamed local cache', () => {
     await expect(readdir(root)).resolves.toStrictEqual([]);
   });
 
+  it('reports received bytes and total size', async () => {
+    const root = await createRoot();
+    const updates: number[] = [];
+    await cacheMedia({ root, name: 'video.mp4', size: 3, response: async () => new Response('abc'), onProgress: (received) => { updates.push(received); } });
+    expect(updates).toStrictEqual([0, 3]);
+  });
+
+  it('cleans partial data after cancellation', async () => {
+    const root = await createRoot();
+    const controller = new AbortController();
+    await expect(cacheMedia({ root, name: 'video.mp4', size: 3, signal: controller.signal, response: async () => new Response('abc'), onProgress: (received) => { if (received > 0) controller.abort(); } })).rejects.toThrow(/abort/i);
+    await expect(readdir(root)).resolves.toStrictEqual([]);
+  });
+
   it('rejects excess bytes and cleans up', async () => {
     const root = await createRoot();
     await expect(cacheMedia({ root, name: 'video.mp4', size: 1, response: async () => new Response('too long') })).rejects.toThrow(/expected size/);

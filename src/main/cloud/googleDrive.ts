@@ -132,7 +132,9 @@ export default class GoogleDriveService {
 
   private connectionPromise: Promise<GoogleDriveStatus> | undefined;
 
-  private downloading = false;
+  private downloadController: AbortController | undefined;
+
+  private downloadProgress = { received: 0, total: 0, startedAt: 0 };
 
   private readonly preview = new MediaPreview();
 
@@ -170,6 +172,7 @@ export default class GoogleDriveService {
 
   async disconnect() {
     this.preview.close();
+    if (this.downloadController) throw new Error('Cancel the active download before disconnecting.');
     if (this.connectionPromise) throw new Error('Wait for Google Drive authorization to finish before disconnecting.');
     let tokens: TokenSet | undefined;
     try {
@@ -217,10 +220,20 @@ export default class GoogleDriveService {
     });
   }
 
+  getDownloadProgress() {
+    return { ...this.downloadProgress, elapsedMs: Math.max(0, Date.now() - this.downloadProgress.startedAt), active: Boolean(this.downloadController) };
+  }
+
+  cancelDownload() {
+    this.downloadController?.abort();
+  }
+
   async downloadVideo(value: unknown) {
     const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
-    if (this.downloading) throw new Error('A cloud download is already running.');
-    this.downloading = true;
+    if (this.downloadController) throw new Error('A cloud download is already running.');
+    const controller = new AbortController();
+    this.downloadController = controller;
+    this.downloadProgress = { received: 0, total: 0, startedAt: Date.now() };
     try {
       const accessToken = await this.requireAccessToken();
       const path = `/files/${encodeURIComponent(id)}`;
@@ -232,10 +245,12 @@ export default class GoogleDriveService {
         name: metadata.name,
         size: Number(metadata.size),
         md5: metadata.md5Checksum,
-        response: async () => fetch(`${DRIVE_API}${path}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(60 * 60 * 1000) }),
+        signal: controller.signal,
+        onProgress: (received, total) => { this.downloadProgress = { ...this.downloadProgress, received, total }; },
+        response: async () => fetch(`${DRIVE_API}${path}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60 * 60 * 1000)]) }),
       });
     } finally {
-      this.downloading = false;
+      this.downloadController = undefined;
     }
   }
 
