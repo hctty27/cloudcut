@@ -1241,5 +1241,10 @@
   "Cloud video editing": "正在编辑",
   "Local media list": "本地素材",
   "Cloud media list": "云盘素材",
-  "Cloud cache candidate": "本地有缓存 · 待校验"
+  "Cloud cache candidate": "本地有缓存 · 待校验",
+  "Search cloud videos": "搜索云盘视频",
+  "Cloud sort name": "名称",
+  "Cloud sort size": "大小（从大到小）",
+  "Cloud sort duration": "时长（从长到短）",
+  "Show cloud thumbnails": "显示缩略图"
 }

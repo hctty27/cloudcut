@@ -15,6 +15,7 @@ import { completeUpload } from './uploadLedger.js';
 import type { UploadLedger } from './uploadLedger.js';
 import { getCloudCacheRoot, getManagedCloudExportDirectory } from './mediaLocations.js';
 import MediaPreview from './mediaPreview.js';
+import { fetchDriveThumbnail } from './thumbnail.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
   GOOGLE_DRIVE_READONLY_SCOPE,
@@ -406,6 +407,14 @@ export default class GoogleDriveService {
       if (!info.isFile() || info.isSymbolicLink() || dirname(await realpath(path)) !== canonicalDirectory) throw new Error('Only managed cloud exports can be offered for upload.');
     }
     await this.uploadVideos(paths, configStore.get('cloudExportParentId'), true);
+  }
+
+  async getThumbnail(value: unknown) {
+    const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
+    const accessToken = await this.requireAccessToken();
+    const metadata = z.object({ mimeType: z.string(), thumbnailLink: z.string().optional() }).parse(await GoogleDriveService.driveRequest(`/files/${id}?fields=mimeType,thumbnailLink&supportsAllDrives=true`, accessToken));
+    if (!metadata.mimeType.startsWith('video/') || !metadata.thumbnailLink) return undefined;
+    return fetchDriveThumbnail(metadata.thumbnailLink, accessToken);
   }
 
   async openPreview(value: unknown) {

@@ -577,6 +577,7 @@ const remoteApi = {
   downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
   getGoogleDriveDownloadProgress: () => googleDriveService.getDownloadProgress(),
   cancelGoogleDriveDownload: () => googleDriveService.cancelDownload(),
+  getGoogleDriveThumbnail: (id: unknown) => googleDriveService.getThumbnail(id),
   openGoogleDrivePreview: (id: unknown) => googleDriveService.openPreview(id),
   closeGoogleDrivePreview: () => googleDriveService.closePreview(),
   pathExists,

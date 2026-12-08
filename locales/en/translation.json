@@ -1019,5 +1019,10 @@
   "Cloud video editing": "Cloud video editing",
   "Local media list": "Local media list",
   "Cloud media list": "Cloud media list",
-  "Cloud cache candidate": "Cloud cache candidate"
+  "Cloud cache candidate": "Cloud cache candidate",
+  "Search cloud videos": "Search cloud videos",
+  "Cloud sort name": "Cloud sort name",
+  "Cloud sort size": "Cloud sort size",
+  "Cloud sort duration": "Cloud sort duration",
+  "Show cloud thumbnails": "Show cloud thumbnails"
 }
