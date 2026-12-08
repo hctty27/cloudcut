@@ -44,15 +44,19 @@ if (macArch != null) {
   binDir = join(dir, 'lib');
   const branch = windowsLinuxRelease.split('-', 1)[0];
   const isWindows = target.startsWith('win32');
-  const name = `ffmpeg-n${branch}-latest-${btbnTargets[target]}-gpl-shared-${branch}`;
+  const isWindowsX64Candidate = target === 'win32-x64';
+  const name = isWindowsX64Candidate ? 'ffmpeg-n9.1-12-g79619c55e3-win64-gpl-shared-9.1' : `ffmpeg-n${branch}-latest-${btbnTargets[target]}-gpl-shared-${branch}`;
   const archiveName = `${name}${isWindows ? '.zip' : '.tar.xz'}`;
   const archive = join(dir, archiveName);
-  await download(`https://github.com/mifi/ffmpeg-builds/releases/download/${windowsLinuxRelease}/${archiveName}`, archive);
+  const archiveUrl = isWindowsX64Candidate
+    ? `https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-07-13-42/${archiveName}`
+    : `https://github.com/mifi/ffmpeg-builds/releases/download/${windowsLinuxRelease}/${archiveName}`;
+  await download(archiveUrl, archive);
 
   if (target === 'win32-x64') {
     const hash = createHash('sha256');
     await pipeline(createReadStream(archive), hash);
-    assert.equal(hash.digest('hex'), '5098ba222eb35d2efd1a7a527f67428abff221b1a9805c1757b0691099312ddb', 'Windows x64 FFmpeg archive SHA256 mismatch');
+    assert.equal(hash.digest('hex'), 'e4ef450ba028007f3d688ebe7af327ba60d2e9904519a33654e811f3e00fc27a', 'Windows x64 FFmpeg archive SHA256 mismatch');
   }
 
   // 7z, because tar on Windows may be GNU tar (from Git), which doesn't support zip
