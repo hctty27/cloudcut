@@ -19,6 +19,7 @@ const pendingSchema = z.object({
   session: z.string(),
   size: z.number().int().positive(),
   mtimeMs: z.number(),
+  md5: z.string().regex(/^[a-f0-9]{32}$/).optional(),
 }).strict();
 
 export type PendingUpload = z.infer<typeof pendingSchema>;

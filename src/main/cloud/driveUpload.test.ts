@@ -70,11 +70,11 @@ describe('resumable Drive upload', () => {
   it('saves the session before sending file bytes', async () => {
     const source = await input();
     const info = await stat(source.path);
-    const checkpoint = vi.fn<(value: { session: string, size: number, mtimeMs: number }) => Promise<void>>().mockResolvedValue(undefined);
+    const checkpoint = vi.fn<(value: { session: string, size: number, mtimeMs: number, md5: string }) => Promise<void>>().mockResolvedValue(undefined);
     const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
       .mockResolvedValueOnce(new Response(null, { headers: { Location: session } }))
       .mockImplementationOnce(async () => {
-        expect(checkpoint).toHaveBeenCalledWith({ session, size: 6, mtimeMs: info.mtimeMs });
+        expect(checkpoint).toHaveBeenCalledWith({ session, size: 6, mtimeMs: info.mtimeMs, md5: 'e80b5017098950fc58aad83c8c14978e' });
         return Response.json(result);
       });
     await expect(uploadDriveFile({ ...source, request, onSession: checkpoint })).resolves.toStrictEqual(result);
@@ -97,6 +97,25 @@ describe('resumable Drive upload', () => {
     const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
     await expect(uploadDriveFile({ ...source, request, resume: { session, size: 5, mtimeMs: 0 } })).rejects.toThrow(/changed/);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rejects a changed content hash before any request', async () => {
+    const source = await input();
+    const info = await stat(source.path);
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+    await expect(uploadDriveFile({ ...source, request, resume: { session, size: 6, mtimeMs: info.mtimeMs, md5: '0'.repeat(32) } })).rejects.toThrow(/changed/);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('reconciles an expired session only when the existing file matches the checksum', async () => {
+    const source = await input();
+    const info = await stat(source.path);
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockResolvedValue(new Response(null, { status: 404 }));
+    const existing = { ...result, md5Checksum: 'e80b5017098950fc58aad83c8c14978e' };
+    const resume = { session, size: 6, mtimeMs: info.mtimeMs };
+    await expect(uploadDriveFile({ ...source, request, resume, reconcileExpired: async () => existing })).resolves.toStrictEqual(existing);
+    await expect(uploadDriveFile({ ...source, request, resume, reconcileExpired: async () => ({ ...existing, md5Checksum: '0'.repeat(32) }) })).rejects.toThrow(/did not match/);
+    expect(request.mock.calls.every(([url]) => url === session)).toBe(true);
   });
 
   it('stops when a session expires instead of creating a duplicate', async () => {

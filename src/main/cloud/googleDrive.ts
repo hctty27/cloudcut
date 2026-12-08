@@ -231,7 +231,7 @@ export default class GoogleDriveService {
         headers.set('Authorization', `Bearer ${token}`);
         return fetch(url, { ...init, headers });
       };
-      const result = await uploadDriveFile({ ...pending, resume: pending, request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } });
+      const result = await uploadDriveFile({ ...pending, resume: pending, reconcileExpired: async () => GoogleDriveService.driveRequest(`/files/${pending.fileId}?fields=id,name,size,md5Checksum`, await this.requireAccessToken()), request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } });
       await clearPendingUpload();
       return result;
     } finally {
