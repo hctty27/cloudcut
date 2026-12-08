@@ -245,6 +245,7 @@ export default class GoogleDriveService {
       const cachedPath = await cacheMedia({
         root: join(base, CACHE_DIRECTORY),
         fileId: id,
+        limitBytes: configStore.get('cloudCacheLimitGiB') * 1024 ** 3,
         name: metadata.name,
         size: Number(metadata.size),
         md5: metadata.md5Checksum,

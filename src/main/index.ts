@@ -43,6 +43,7 @@ import * as compatPlayer from './compatPlayer.js';
 import { downloadMediaUrl } from './ffmpeg.js';
 import { hasDisabledNetworking, setDisableNetworking } from './networking.js';
 import GoogleDriveService from './cloud/googleDrive.js';
+import { getCloudCacheSettings, setCloudCacheSettings, maintainCloudCacheAtStartup } from './cloud/cacheSettings.js';
 
 const googleDriveService = new GoogleDriveService();
 
@@ -320,6 +321,10 @@ async function init() {
       return;
     }
 
+    if (!allowMultipleInstances && !process.mas && !(argv._?.length)) {
+      await maintainCloudCacheAtStartup().catch((error: unknown) => logger.error('Cloud cache maintenance failed', error));
+    }
+
     // On macOS, the system enforces single instance automatically when users try to open a second instance of your app in Finder, and the open-file and open-url events will be emitted for that.
     // However when users start your app in command line, the system's single instance mechanism will be bypassed, and you have to use this method to ensure single instance.
     // This can be tested with one terminal: npx electron .
@@ -480,6 +485,8 @@ function sendOsNotification(options: NotificationConstructorOptions) {
 const remoteApi = {
   setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId),
   getGoogleDriveStatus: () => googleDriveService.getStatus(),
+  getCloudCacheSettings,
+  setCloudCacheSettings,
   connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret),
   disconnectGoogleDrive: () => googleDriveService.disconnect(),
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),

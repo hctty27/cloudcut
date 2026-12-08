@@ -43,6 +43,14 @@ describe('streamed local cache', () => {
     await expect(readFile(first, 'utf8')).resolves.toBe('xyz');
   });
 
+  it('enforces the configured cache capacity before requesting data', async () => {
+    const root = await createRoot();
+    const response = async () => { throw new Error('Unexpected request'); };
+    await expect(cacheMedia({ root, name: 'video.mp4', size: 3, limitBytes: 2, response })).rejects.toThrow(/oversized/);
+    await cacheMedia({ root, name: 'video.mp4', size: 3, limitBytes: 5, response: async () => new Response('abc') });
+    await expect(cacheMedia({ root, name: 'video.mp4', size: 3, limitBytes: 5, response })).rejects.toThrow(/cache limit/);
+  });
+
   it('does not reuse data without a checksum', async () => {
     const root = await createRoot();
     const input = { root, fileId: 'file-1', name: 'video.mp4', size: 3, response: async () => new Response('abc') };

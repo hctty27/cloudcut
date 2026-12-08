@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
 
+import { cacheDirectoryBytes } from './cacheMaintenance.js';
 import { getCacheFileName, CACHE_LIMIT_BYTES } from '../../common/cloud/mediaCache.js';
 
 async function findReusableSource(root: string, prefix: string, fileName: string, size: number, md5: string, signal?: AbortSignal) {
@@ -28,30 +29,22 @@ async function findReusableSource(root: string, prefix: string, fileName: string
   return undefined;
 }
 
-async function directoryBytes(path: string): Promise<number> {
-  const entries = await readdir(path, { withFileTypes: true });
-  let size = 0;
-  for (const entry of entries) {
-    if (entry.isSymbolicLink()) continue;
-    const child = join(path, entry.name);
-    size += entry.isDirectory() ? await directoryBytes(child) : (await lstat(child)).size;
-  }
-  return size;
-}
-
-export default async function cacheMedia({ root, name, size, md5, fileId, response, signal, onProgress }: {
+export default async function cacheMedia({ root, name, size, md5, fileId, response, signal, onProgress, limitBytes = CACHE_LIMIT_BYTES }: {
   root: string,
   name: string,
   size: number,
   md5?: string | undefined,
   fileId?: string,
+  limitBytes?: number,
   response: () => Promise<Response>,
   signal?: AbortSignal,
   onProgress?: (received: number, total: number) => void,
 }) {
   signal?.throwIfAborted();
   await mkdir(root, { recursive: true });
-  if (!Number.isSafeInteger(size) || size <= 0 || size > CACHE_LIMIT_BYTES) throw new Error('Invalid or oversized cloud video.');
+  const rootInfo = await lstat(root);
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('Invalid cloud cache directory.');
+  if (!Number.isSafeInteger(size) || size <= 0 || size > limitBytes) throw new Error('Invalid or oversized cloud video.');
   const fileName = getCacheFileName(name);
   const canReuse = fileId != null && md5 != null && /^[a-f0-9]{32}$/i.test(md5);
   const key = createHash('sha256').update(JSON.stringify([fileId, md5, size, name])).digest('hex');
@@ -64,7 +57,7 @@ export default async function cacheMedia({ root, name, size, md5, fileId, respon
       return existing;
     }
   }
-  if (await directoryBytes(root) + size > CACHE_LIMIT_BYTES) throw new Error('CloudCut cache limit reached. Free space in the cache folder after closing media.');
+  if (await cacheDirectoryBytes(root) + size > limitBytes) throw new Error('CloudCut cache limit reached. Free space in the cache folder after closing media.');
   const disk = await statfs(root);
   if (disk.bavail * disk.bsize < size + 1024 ** 3) throw new Error('Not enough free disk space for the cloud video.');
   const directory = await mkdtemp(join(root, prefix));

@@ -70,6 +70,33 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [videosOnly, setVideosOnly] = useState(true);
   const [error, setError] = useState<string>();
+  const [cacheSettings, setCacheSettings] = useState<Awaited<ReturnType<typeof mainApi.getCloudCacheSettings>>>();
+  const [cacheBusy, setCacheBusy] = useState(false);
+
+  const openCacheSettings = useCallback(async () => {
+    setCacheBusy(true);
+    try {
+      setCacheSettings(await mainApi.getCloudCacheSettings());
+    } catch (cacheError) {
+      setError(getErrorMessage(cacheError));
+    } finally {
+      setCacheBusy(false);
+    }
+  }, []);
+
+  const saveCacheSettings = useCallback(async () => {
+    if (!cacheSettings) return;
+    setCacheBusy(true);
+    try {
+      const { limitGiB, autoTrim, clearOnLaunch } = cacheSettings;
+      await mainApi.setCloudCacheSettings({ limitGiB, autoTrim, clearOnLaunch });
+      setCacheSettings(undefined);
+    } catch (cacheError) {
+      setError(getErrorMessage(cacheError));
+    } finally {
+      setCacheBusy(false);
+    }
+  }, [cacheSettings]);
 
   const stopPreview = useCallback(() => {
     setPreviewUrl(undefined);
@@ -260,6 +287,23 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
             {t('Browse your Drive files. CloudCut requests read-only access and does not change source files.')}
           </Dialog.Description>
           <Dialog.CloseButton />
+          <div style={{ marginTop: '.8em' }}>
+            <Button disabled={cacheBusy || downloading || previewLoading || connecting} onClick={() => openCacheSettings().catch(() => undefined)}>{t('Cloud cache settings')}</Button>
+            {cacheSettings && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '.5em', padding: '.7em', marginTop: '.5em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
+                <span>{t('Cache usage')}: {formatSize(String(cacheSettings.usedBytes))}</span>
+                <label htmlFor="cloud-cache-limit">{t('Cache limit (GiB)')}</label>
+                <input id="cloud-cache-limit" type="number" min={1} max={1024} step={1} value={cacheSettings.limitGiB} onChange={(event) => setCacheSettings({ ...cacheSettings, limitGiB: Number(event.target.value) })} />
+                <label htmlFor="cloud-cache-auto-trim"><input id="cloud-cache-auto-trim" type="checkbox" checked={cacheSettings.autoTrim} onChange={(event) => setCacheSettings({ ...cacheSettings, autoTrim: event.target.checked })} /> {t('Trim cache on next clean launches')}</label>
+                <label htmlFor="cloud-cache-clear"><input id="cloud-cache-clear" type="checkbox" checked={cacheSettings.clearOnLaunch} onChange={(event) => setCacheSettings({ ...cacheSettings, clearOnLaunch: event.target.checked })} /> {t('Clear eligible cache at next clean launch')}</label>
+                <span style={{ fontSize: '.85em', color: 'var(--gray-11)' }}>{t('Cleanup is opt-in and runs only at startup. Cached source paths in saved projects may become unavailable. Exports and legacy cache folders are not deleted.')}</span>
+                <Dialog.ButtonRow>
+                  <Button disabled={cacheBusy} onClick={() => setCacheSettings(undefined)}>{t('Cancel')}</Button>
+                  <DialogButton primary disabled={cacheBusy || downloading || !Number.isSafeInteger(cacheSettings.limitGiB) || cacheSettings.limitGiB < 1 || cacheSettings.limitGiB > 1024} onClick={() => saveCacheSettings().catch(() => undefined)}>{t('Save')}</DialogButton>
+                </Dialog.ButtonRow>
+              </div>
+            )}
+          </div>
 
           {!status?.connected ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '.8em', marginTop: '1em' }}>

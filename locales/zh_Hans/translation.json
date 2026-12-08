@@ -1175,5 +1175,11 @@
   "Preview unavailable. Download the video to edit it instead.": "无法预览，请下载视频进行剪辑。",
   "Download progress": "下载进度",
   "Cancel download": "取消下载",
-  "Estimated time remaining": "预计剩余时间"
+  "Estimated time remaining": "预计剩余时间",
+  "Cloud cache settings": "云盘缓存设置",
+  "Cache usage": "缓存占用",
+  "Cache limit (GiB)": "缓存上限（GiB）",
+  "Trim cache on next clean launches": "以后正常启动时自动清理超额缓存",
+  "Clear eligible cache at next clean launch": "下次正常启动时清理符合条件的缓存",
+  "Cleanup is opt-in and runs only at startup. Cached source paths in saved projects may become unavailable. Exports and legacy cache folders are not deleted.": "清理需要手动启用，仅在启动时运行。已保存工程引用的缓存源文件可能失效。不会删除剪辑输出或旧版缓存目录。"
 }
