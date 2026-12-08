@@ -4,8 +4,10 @@ import { getAppLinkUrl, websiteUrl } from './websiteUrls.ts';
 export { githubUrl } from './links.ts';
 
 export const homepageUrl = `${websiteUrl}/`;
-export const getReleaseUrl = (version: string) => `${githubUrl}/releases/tag/v${version}`;
-export const compareReleasesUrl = (fromVersion: string, toVersion: string) => `${githubUrl}/compare/v${fromVersion}...v${toVersion}`;
+export const releaseTagPrefix = 'cloudcut-v';
+export const getReleaseTag = (version: string) => `${releaseTagPrefix}${version}`;
+export const getReleaseUrl = (version: string) => `${githubUrl}/releases/tag/${getReleaseTag(version)}`;
+export const compareReleasesUrl = (fromVersion: string, toVersion: string) => `${githubUrl}/compare/${getReleaseTag(fromVersion)}...${getReleaseTag(toVersion)}`;
 export const licensesUrl = getAppLinkUrl('licenses');
 export const discussionsUrl = getAppLinkUrl('discussions');
 // CloudCut help links are routed through the project website so destinations can move without changing app releases.

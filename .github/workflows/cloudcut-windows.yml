@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       draft_version:
-        description: 'Optional: stable version of an existing tag on master HEAD (creates draft only)'
+        description: 'Optional: stable version of an existing cloudcut-v tag on master HEAD (creates draft only)'
         required: false
         type: string
         default: ''
@@ -87,7 +87,7 @@ jobs:
           $version = $env:RELEASE_VERSION
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid stable version' }
           if ((Get-Content package.json -Raw | ConvertFrom-Json).version -ne $version) { throw 'Package version mismatch' }
-          $tag = "v$version"
+          $tag = "cloudcut-v$version"
           $sha = git rev-list -n 1 "refs/tags/$tag"
           if ($LASTEXITCODE -ne 0 -or $sha -ne $env:GITHUB_SHA) { throw 'Tag must already exist on this exact master commit' }
           ./script/verifyWindowsRelease.ps1 -Dist release-assets -Version $version
@@ -97,7 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.draft_version }}
         run: |
-          $tag = "v$env:RELEASE_VERSION"
+          $tag = "cloudcut-v$env:RELEASE_VERSION"
           $assets = @(Get-ChildItem release-assets -File | ForEach-Object FullName)
-          gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "CloudCut $tag" --notes "Unsigned Windows release candidate. Not approved for public distribution. Review security, licensing, privacy, signing and acceptance gates before publishing." @assets
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "CloudCut v$env:RELEASE_VERSION" --notes "Unsigned Windows release candidate. Not approved for public distribution. Review security, licensing, privacy, signing and acceptance gates before publishing." @assets
           if ($LASTEXITCODE -ne 0) { throw 'Draft creation failed; existing releases are not modified' }

@@ -2,7 +2,7 @@
 // Usage: yarn release-notes [from-ref]
 import { execa } from 'execa';
 
-const from = process.argv[2] ?? (await execa('git', ['describe', '--tags', '--abbrev=0', '--match', 'v*'])).stdout.trim();
+const from = process.argv[2] ?? (await execa('git', ['describe', '--tags', '--abbrev=0', '--match', 'cloudcut-v*'])).stdout.trim();
 
 // Match anywhere in the message, not just git's trailer block (which is only the last paragraph)
 const { stdout } = await execa('git', ['log', '--reverse', '--format=%B', `${from}..HEAD`]);

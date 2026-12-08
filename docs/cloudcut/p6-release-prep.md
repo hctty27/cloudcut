@@ -57,3 +57,7 @@ User confirmed preview and editing work after restarting the client. P3 PR #3 me
 ## v1.0.0 candidate preparation
 
 P6 PR #4 merged into master at a517227 after Windows packaging run 48002625796 and Windows/Linux Test run 48002626078 succeeded for 8ca75cf. The duplicate portable launch regression is covered by the latest successful package smoke test. Prepare package version 1.0.0 in a separate PR; this is not a tag or public release. Interactive final candidate acceptance, signing/update validation, OAuth public distribution compliance and corresponding-source obligations remain open. Do not bypass them or claim they passed. Existing users may encounter unsigned installer warnings. The release remains Windows x64 first; P4/P5 and full renderer isolation are deferred.
+
+## Release tag namespace
+
+CloudCut v1.0.0 uses `cloudcut-v1.0.0` while package semver remains `1.0.0`. Preserve inherited LosslessCut tags. The draft workflow validates the namespaced tag and exact master SHA; startup checks reject upstream tags, links use the namespace, and the pinned updater uses `tagNamePrefix`. Signed end-to-end update acceptance remains pending. The first release notes are curated; when no CloudCut release tag exists, the changelog script requires an explicit starting ref.

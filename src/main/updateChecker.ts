@@ -1,6 +1,6 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
 import electron from 'electron';
-import { newerStableVersion } from './updatePolicy.js';
+import { newerCloudCutReleaseVersion } from './updatePolicy.js';
 
 import { appLinkTargets } from '../common/websiteUrls.js';
 import logger from './logger.js';
@@ -26,7 +26,7 @@ export async function checkNewVersion() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const { tag_name: tagName } = await response.json() as { tag_name: string };
 
-    const newestVersion = newerStableVersion(app.getVersion(), tagName);
+    const newestVersion = newerCloudCutReleaseVersion(app.getVersion(), tagName);
     if (!newestVersion) return undefined;
 
     const currentVersion = app.getVersion();
