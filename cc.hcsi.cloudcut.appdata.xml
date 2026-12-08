@@ -10,9 +10,12 @@
   <summary>Desktop video editor with cloud storage workflows</summary>
   <description>
     <p>CloudCut is a desktop video editor based on LosslessCut. It aims to combine fast FFmpeg-based editing with cloud storage browsing and local or remote processing workflows.</p>
-    <p>Cloud storage and remote processing features are under development and are not yet available in the current foundation build.</p>
+    <p>Browse Google Drive media, preview videos, and edit downloaded or cached files locally. Remote processing is not included.</p>
   </description>
   <launchable type="desktop-id">cc.hcsi.cloudcut.desktop</launchable>
   <url type="homepage">https://cloudcut.hcsi.cc/</url>
   <url type="bugtracker">https://github.com/hctty27/cloudcut/issues</url>
+  <releases>
+    <release version="1.1.0" date="2026-12-08"/>
+  </releases>
 </component>

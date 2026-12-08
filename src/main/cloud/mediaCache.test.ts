@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
 
-import cacheMedia, { isUserDownloadCancellation } from './mediaCache.js';
+import cacheMedia, { getCacheCandidateIds, isUserDownloadCancellation } from './mediaCache.js';
 
 const roots: string[] = [];
 
@@ -52,6 +52,23 @@ describe('streamed local cache', () => {
     expect(third).not.toBe(first);
     await expect(readFile(third, 'utf8')).resolves.toBe(body);
     await expect(readFile(first, 'utf8')).resolves.toBe('xyz');
+  });
+
+  it('identifies local cache candidates after restart without treating them as verified', async () => {
+    const root = await createRoot();
+    const body = 'abc';
+    const md5 = createHash('md5').update(body).digest('hex');
+    const input = { root, fileId: 'file-1', name: 'video.mp4', size: body.length, md5 };
+    const path = await cacheMedia({ ...input, response: async () => new Response(body) });
+    const file = { id: 'file-1', name: 'video.mp4', mimeType: 'video/mp4', size: '3', md5Checksum: md5 };
+    await expect(getCacheCandidateIds(root, [file, { ...file, id: 'other' }])).resolves.toStrictEqual(new Set(['file-1']));
+    await writeFile(path, 'xyz');
+    await expect(getCacheCandidateIds(root, [file])).resolves.toStrictEqual(new Set(['file-1']));
+    const verified = await cacheMedia({ ...input, response: async () => new Response(body) });
+    expect(verified).not.toBe(path);
+    await writeFile(path, 'longer');
+    await rm(verified);
+    await expect(getCacheCandidateIds(root, [file])).resolves.toStrictEqual(new Set());
   });
 
   it('enforces the configured cache capacity before requesting data', async () => {

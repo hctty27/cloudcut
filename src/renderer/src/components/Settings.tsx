@@ -56,6 +56,7 @@ function ModifierKeySetting({ text, value, setValue }: { text: string, value: Mo
 const detailsStyle: CSSProperties = { opacity: 0.75, fontSize: '.9em', marginTop: '.3em' };
 
 function Settings({
+  onOpenCloudSettings,
   onTunerRequested,
   onKeyboardShortcutsDialogRequested,
   askForCleanupChoices,
@@ -63,6 +64,7 @@ function Settings({
   showAdvancedSettings,
   setShowAdvancedSettings,
 }: {
+  onOpenCloudSettings: () => void,
   onTunerRequested: (type: TunerType) => void,
   onKeyboardShortcutsDialogRequested: () => void,
   askForCleanupChoices: () => Promise<unknown>,
@@ -117,6 +119,10 @@ function Settings({
       </thead>
 
       <tbody>
+        <Row>
+          <KeyCell>{t('Google Drive')}</KeyCell>
+          <td><Button onClick={onOpenCloudSettings}>{t('Cloud storage settings')}</Button></td>
+        </Row>
         <Row>
           <KeyCell><FaGlobe style={{ verticalAlign: 'middle', fontSize: '1.2em', marginRight: '.3em' }} /> App language</KeyCell>
           <td>

@@ -8,6 +8,56 @@ import { createHash } from 'node:crypto';
 import { cacheDirectoryBytes } from './cacheMaintenance.js';
 import { getNamedCacheFileName, CACHE_LIMIT_BYTES } from '../../common/cloud/mediaCache.js';
 
+function cacheSourceIdentity({ fileId, md5, size, name }: { fileId?: string | undefined, md5?: string | undefined, size: number, name: string }) {
+  const fileName = getNamedCacheFileName(name);
+  const key = createHash('sha256').update(JSON.stringify([fileId, md5, size, name])).digest('hex');
+  const nameHash = createHash('sha256').update(fileName).digest('hex').slice(0, 16);
+  return { fileName, prefix: `media-v3-${key}-${nameHash}-` };
+}
+
+async function hasCacheCandidate(root: string, directories: string[], fileName: string, size: number) {
+  for (const directory of directories) {
+    try {
+      const dirInfo = await lstat(join(root, directory));
+      if (!dirInfo.isDirectory() || dirInfo.isSymbolicLink()) continue;
+      const source = await lstat(join(root, directory, fileName));
+      if (source.isFile() && !source.isSymbolicLink() && source.size === size) return true;
+    } catch {
+      // A disappeared candidate is not reusable.
+    }
+  }
+  return false;
+}
+
+// A metadata-only hint. Actual reuse always rechecks the complete content hash.
+export async function getCacheCandidateIds(root: string, files: { id: string, name: string, mimeType: string, size?: string | undefined, md5Checksum?: string | undefined }[]) {
+  const matches = new Set<string>();
+  try {
+    const info = await lstat(root);
+    if (!info.isDirectory() || info.isSymbolicLink()) return matches;
+    const entries = await readdir(root, { withFileTypes: true });
+    const directories = new Map<string, string[]>();
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const prefix = /^media-v3-[a-f0-9]{64}-[a-f0-9]{16}-/.exec(entry.name)?.[0];
+      if (!prefix) continue;
+      const names = directories.get(prefix) ?? [];
+      names.push(entry.name);
+      directories.set(prefix, names);
+    }
+    for (const file of files) {
+      const size = Number(file.size);
+      if (!file.mimeType.startsWith('video/') || !file.md5Checksum || !/^[a-f0-9]{32}$/i.test(file.md5Checksum) || !Number.isSafeInteger(size) || size <= 0) continue;
+      const { fileName, prefix } = cacheSourceIdentity({ fileId: file.id, md5: file.md5Checksum, size, name: file.name });
+      const candidateDirectories = directories.get(prefix) ?? [];
+      if (await hasCacheCandidate(root, candidateDirectories, fileName, size)) matches.add(file.id);
+    }
+  } catch {
+    // Cache hints must never block browsing (e.g. missing or unreadable cache).
+  }
+  return matches;
+}
+
 async function findReusableSource(root: string, prefix: string, fileName: string, size: number, md5: string, signal?: AbortSignal) {
   const entries = await readdir(root, { withFileTypes: true });
   for (const entry of entries) {
@@ -49,11 +99,8 @@ export default async function cacheMedia({ root, name, size, md5, fileId, respon
   const rootInfo = await lstat(root);
   if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('Invalid cloud cache directory.');
   if (!Number.isSafeInteger(size) || size <= 0 || size > limitBytes) throw new Error('Invalid or oversized cloud video.');
-  const fileName = getNamedCacheFileName(name);
+  const { fileName, prefix } = cacheSourceIdentity({ fileId, md5, size, name });
   const canReuse = fileId != null && md5 != null && /^[a-f0-9]{32}$/i.test(md5);
-  const key = createHash('sha256').update(JSON.stringify([fileId, md5, size, name])).digest('hex');
-  const nameHash = createHash('sha256').update(fileName).digest('hex').slice(0, 16);
-  const prefix = `media-v3-${key}-${nameHash}-`;
   if (canReuse) {
     const existing = await findReusableSource(root, prefix, fileName, size, md5, signal);
     signal?.throwIfAborted();

@@ -85,6 +85,7 @@ let askBeforeClose = false;
 let rendererReady = false;
 let newVersion: string | undefined;
 let startupUpdateCheckStarted = false;
+let googleDriveConnected = false;
 
 function logStartupStage(stage: string) {
   logger.info('CloudCut startup timing', { stage, processElapsedMs: Math.round(process.uptime() * 1000) });
@@ -277,11 +278,27 @@ function updateMenu() {
     mainWindow,
     newVersion,
     isStoreBuild,
+    googleDriveConnected,
     openExternal,
     onDownloadUpdate: async (version) => {
       if (!(await offerWindowsUpdate(version, () => !askBeforeClose && !googleDriveService.getUploadProgress().active && !googleDriveService.getDownloadProgress().active))) await openExternal(getReleaseUrl(version));
     },
   });
+}
+
+async function refreshCloudMenu() {
+  try {
+    googleDriveConnected = await googleDriveService.hasLocalConnection();
+  } catch (error) {
+    googleDriveConnected = false;
+    logger.warn('Unable to read local cloud connection', error);
+  }
+  if (mainWindow) updateMenu();
+}
+
+function refreshCloudAuthorization() {
+  mainWindow?.webContents.send('cloudConnectionChanged');
+  refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error));
 }
 
 async function changeLanguage(language: string | null) {
@@ -409,6 +426,7 @@ async function init() {
       rendererReady = true;
       logger.info('CloudCut renderer ready');
       logStartupStage('renderer-ready');
+      refreshCloudMenu().catch((error: unknown) => logger.error('Cloud menu refresh failed', error));
       if (filesToOpen.length > 0) openFiles(filesToOpen);
       if (!startupUpdateCheckStarted && !hasDisabledNetworking() && configStore.get('enableUpdateCheck') && !isStoreBuild) {
         startupUpdateCheckStarted = true;
@@ -539,12 +557,12 @@ function sendOsNotification(options: NotificationConstructorOptions) {
 
 
 const remoteApi = {
-  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId),
+  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId).finally(refreshCloudAuthorization),
   getGoogleDriveStatus: () => googleDriveService.getStatus(),
   getCloudCacheSettings,
   setCloudCacheSettings,
-  connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret),
-  enableGoogleDriveUpload: () => googleDriveService.enableUpload(),
+  connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret).finally(refreshCloudAuthorization),
+  enableGoogleDriveUpload: () => googleDriveService.enableUpload().finally(refreshCloudAuthorization),
   chooseAndUploadGoogleDriveVideo: (parentId: unknown) => googleDriveService.chooseAndUploadVideo(parentId),
   getCloudOfferExportUpload: () => configStore.get('cloudOfferExportUpload'),
   getCloudExportParentId: () => configStore.get('cloudExportParentId'),
@@ -558,12 +576,13 @@ const remoteApi = {
   resumePendingGoogleDriveUpload: () => googleDriveService.resumePendingUpload(),
   discardPendingGoogleDriveUpload: () => googleDriveService.discardPendingUpload(),
   cancelGoogleDriveUpload: () => googleDriveService.cancelUpload(),
-  disconnectGoogleDrive: () => googleDriveService.disconnect(),
+  disconnectGoogleDrive: () => googleDriveService.disconnect().finally(refreshCloudAuthorization),
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
   downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
   getGoogleDriveDownloadProgress: () => googleDriveService.getDownloadProgress(),
   cancelGoogleDriveDownload: () => googleDriveService.cancelDownload(),
+  getGoogleDriveThumbnail: (id: unknown) => googleDriveService.getThumbnail(id),
   openGoogleDrivePreview: (id: unknown) => googleDriveService.openPreview(id),
   closeGoogleDrivePreview: () => googleDriveService.closePreview(),
   pathExists,
