@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 export const GOOGLE_DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+export const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+export function hasGoogleDriveWriteScope(scope: string) {
+  return scope.split(/\s+/).includes(GOOGLE_DRIVE_FILE_SCOPE);
+}
 
 export const googleDriveClientIdSchema = z.string()
   .trim()
@@ -29,6 +34,7 @@ export interface GoogleDriveStatus {
   configured: boolean;
   clientId?: string;
   connected: boolean;
+  canUpload?: boolean;
   user?: GoogleDriveUser;
 }
 

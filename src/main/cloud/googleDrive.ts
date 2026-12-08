@@ -1,18 +1,21 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
-import { safeStorage, shell } from 'electron';
+import { dialog, safeStorage, shell } from 'electron';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
 import cacheMedia from './mediaCache.js';
+import uploadDriveFile from './driveUpload.js';
 import { CACHE_DIRECTORY, EXPORT_DIRECTORY } from '../../common/cloud/mediaCache.js';
 import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
   GOOGLE_DRIVE_READONLY_SCOPE,
+  GOOGLE_DRIVE_FILE_SCOPE,
+  hasGoogleDriveWriteScope,
   buildGoogleDriveFilesQuery,
   googleDriveClientIdSchema,
   googleDriveClientSecretSchema,
@@ -139,8 +142,12 @@ export default class GoogleDriveService {
 
   private readonly preview = new MediaPreview();
 
+  private uploadController: AbortController | undefined;
+
+  private uploadProgress = { uploaded: 0, total: 0 };
+
   async setClientId(value: unknown) {
-    if (this.connectionPromise) throw new Error('Google Drive authorization is already in progress.');
+    if (this.connectionPromise || this.uploadController) throw new Error('Finish the active cloud operation first.');
     const clientId = googleDriveClientIdSchema.parse(value);
     const current = configStore.get('googleDriveClientId');
     if (current !== clientId) {
@@ -159,7 +166,7 @@ export default class GoogleDriveService {
 
     const accessToken = await GoogleDriveService.getAccessToken(tokens);
     const user = await GoogleDriveService.getAbout(accessToken);
-    return { configured, ...(clientId && { clientId }), connected: true, ...(user && { user }) };
+    return { configured, ...(clientId && { clientId }), connected: true, canUpload: hasGoogleDriveWriteScope(tokens.scope), ...(user && { user }) };
   }
 
   connect(value: unknown): Promise<GoogleDriveStatus> {
@@ -171,7 +178,19 @@ export default class GoogleDriveService {
     return this.connectionPromise;
   }
 
+  async enableUpload(): Promise<GoogleDriveStatus> {
+    if (this.connectionPromise || this.downloadController || this.uploadController) throw new Error('Finish the active cloud operation first.');
+    const tokens = await GoogleDriveService.readTokenVault();
+    if (!tokens) throw new Error('Connect Google Drive first.');
+    if (hasGoogleDriveWriteScope(tokens.scope)) return this.getStatus();
+    this.connectionPromise = this.startOAuthFlow(tokens.clientSecret, true)
+      .then(async () => this.getStatus())
+      .finally(() => { this.connectionPromise = undefined; });
+    return this.connectionPromise;
+  }
+
   async disconnect() {
+    if (this.uploadController) throw new Error('Cancel the active upload before disconnecting.');
     this.preview.close();
     if (this.downloadController) throw new Error('Cancel the active download before disconnecting.');
     if (this.connectionPromise) throw new Error('Wait for Google Drive authorization to finish before disconnecting.');
@@ -197,6 +216,51 @@ export default class GoogleDriveService {
     await GoogleDriveService.clearTokenVault();
     const clientId = configStore.get('googleDriveClientId');
     return { configured: Boolean(clientId), ...(clientId && { clientId }), connected: false };
+  }
+
+  getUploadProgress() {
+    return { ...this.uploadProgress, active: Boolean(this.uploadController) };
+  }
+
+  cancelUpload() {
+    this.uploadController?.abort();
+  }
+
+  async chooseAndUploadVideo() {
+    if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
+    const controller = new AbortController();
+    this.uploadController = controller;
+    this.uploadProgress = { uploaded: 0, total: 0 };
+    try {
+      throwIfDisabledNetworking();
+      const tokens = await GoogleDriveService.readTokenVault();
+      if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
+      const selected = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'ts', 'm2ts'] }] });
+      const [path] = selected.filePaths;
+      if (selected.canceled || !path) return undefined;
+      const name = basename(path);
+      const mimeTypes: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.m4v': 'video/x-m4v', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t' };
+      const mimeType = mimeTypes[extname(name).toLowerCase()];
+      if (!mimeType) throw new Error('Choose a supported video file.');
+      const account = await GoogleDriveService.getAbout(await this.requireAccessToken());
+      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Upload', 'Cancel'], defaultId: 1, cancelId: 1, message: name, detail: `Account: ${account?.emailAddress ?? account?.displayName ?? 'Google Drive'}\nCreate a new file in My Drive (root). The local file and existing cloud files will not be overwritten.` });
+      if (confirmed.response !== 0) return undefined;
+      controller.signal.throwIfAborted();
+      const request = async (url: string, init: RequestInit) => {
+        throwIfDisabledNetworking();
+        const accessToken = await this.requireAccessToken();
+        const headers = new Headers(init.headers);
+        headers.set('Authorization', `Bearer ${accessToken}`);
+        return fetch(url, { ...init, headers });
+      };
+      const accessToken = await this.requireAccessToken();
+      const generated = z.object({ ids: z.array(z.string()).length(1) }).parse(await GoogleDriveService.driveRequest('/files/generateIds?count=1&space=drive', accessToken));
+      const [fileId] = generated.ids;
+      if (!fileId) throw new Error('Google Drive did not allocate a file ID.');
+      return await uploadDriveFile({ path, name, mimeType, fileId, request, signal: controller.signal, onProgress: (uploaded, total) => { this.uploadProgress = { uploaded, total }; } });
+    } finally {
+      this.uploadController = undefined;
+    }
   }
 
   async openPreview(value: unknown) {
@@ -231,7 +295,7 @@ export default class GoogleDriveService {
 
   async downloadVideo(value: unknown) {
     const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
-    if (this.downloadController) throw new Error('A cloud download is already running.');
+    if (this.downloadController || this.uploadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
     const controller = new AbortController();
     this.downloadController = controller;
     this.downloadProgress = { received: 0, total: 0, startedAt: Date.now() };
@@ -311,7 +375,7 @@ export default class GoogleDriveService {
   }
 
   // eslint-disable-next-line unicorn-js/consistent-class-member-order, eslint/class-methods-use-this -- Keep OAuth beside its instance connection lifecycle.
-  private async startOAuthFlow(clientSecret: string) {
+  private async startOAuthFlow(clientSecret: string, writeAccess = false) {
     throwIfDisabledNetworking();
     const clientId = GoogleDriveService.getClientId();
     await GoogleDriveService.ensureSecureStorage();
@@ -361,7 +425,7 @@ export default class GoogleDriveService {
           }
 
           try {
-            const tokens = await GoogleDriveService.exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri });
+            const tokens = await GoogleDriveService.exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri, writeAccess });
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             response.end(callbackHtml('Google Drive is connected to CloudCut.'));
             resolve(tokens);
@@ -388,7 +452,7 @@ export default class GoogleDriveService {
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: GOOGLE_DRIVE_READONLY_SCOPE,
+        scope: writeAccess ? `${GOOGLE_DRIVE_READONLY_SCOPE} ${GOOGLE_DRIVE_FILE_SCOPE}` : GOOGLE_DRIVE_READONLY_SCOPE,
         access_type: 'offline',
         prompt: 'consent',
         code_challenge: codeChallenge,
@@ -409,12 +473,13 @@ export default class GoogleDriveService {
     }
   }
 
-  private static async exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri }: {
+  private static async exchangeCode({ clientId, clientSecret, code, codeVerifier, redirectUri, writeAccess }: {
     clientId: string,
     clientSecret: string,
     code: string,
     codeVerifier: string,
     redirectUri: string,
+    writeAccess: boolean,
   }): Promise<TokenSet> {
     throwIfDisabledNetworking();
     const response = await fetch(TOKEN_ENDPOINT, {
@@ -440,6 +505,7 @@ export default class GoogleDriveService {
       throw new Error('Google Drive read-only permission was not granted.');
     }
 
+    if (writeAccess && !grantedScopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) throw new Error('Google Drive upload permission was not granted.');
     const tokens = tokenSetSchema.parse({
       clientSecret,
       accessToken: parsed.access_token,

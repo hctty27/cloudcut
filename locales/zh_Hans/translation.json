@@ -1181,5 +1181,12 @@
   "Cache limit (GiB)": "缓存上限（GiB）",
   "Trim cache on next clean launches": "以后正常启动时自动清理超额缓存",
   "Clear eligible cache at next clean launch": "下次正常启动时清理符合条件的缓存",
-  "Cleanup is opt-in and runs only at startup. Cached source paths in saved projects may become unavailable. Exports and legacy cache folders are not deleted.": "清理需要手动启用，仅在启动时运行。已保存工程引用的缓存源文件可能失效。不会删除剪辑输出或旧版缓存目录。"
+  "Cleanup is opt-in and runs only at startup. Cached source paths in saved projects may become unavailable. Exports and legacy cache folders are not deleted.": "清理需要手动启用，仅在启动时运行。已保存工程引用的缓存源文件可能失效。不会删除剪辑输出或旧版缓存目录。",
+  "Browse your Drive files. Upload access is optional and creates new files only.": "浏览云盘文件。上传权限可选，仅创建新文件。",
+  "Enable upload permission": "启用上传权限",
+  "Upload local video to My Drive": "上传本地视频到我的云端硬盘",
+  "Uploading new video to My Drive": "正在上传新视频到我的云端硬盘",
+  "Upload progress": "上传进度",
+  "Cancel upload": "取消上传",
+  "Upload finished": "上传完成"
 }

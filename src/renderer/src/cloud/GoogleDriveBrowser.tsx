@@ -64,6 +64,9 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [loading, setLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0, active: false });
+  const [uploadNotice, setUploadNotice] = useState<string>();
   const [downloadProgress, setDownloadProgress] = useState({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
   const [cancelling, setCancelling] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>();
@@ -182,6 +185,48 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     }
   }, [clientId, clientSecret, loadFiles]);
 
+  const enableUpload = useCallback(async () => {
+    setConnecting(true);
+    setError(undefined);
+    stopPreview();
+    try {
+      setStatus(await mainApi.enableGoogleDriveUpload());
+      await refreshStatus();
+    } catch (authError) {
+      setError(getErrorMessage(authError));
+    } finally {
+      setConnecting(false);
+    }
+  }, [refreshStatus, stopPreview]);
+
+  const uploadVideo = useCallback(async () => {
+    setUploading(true);
+    setUploadNotice(undefined);
+    setUploadProgress({ uploaded: 0, total: 0, active: false });
+    setError(undefined);
+    stopPreview();
+    try {
+      const result = await mainApi.chooseAndUploadGoogleDriveVideo();
+      if (result) setUploadNotice(result.name);
+    } catch (uploadError) {
+      setError(getErrorMessage(uploadError));
+    } finally {
+      setUploading(false);
+    }
+  }, [stopPreview]);
+
+  useEffect(() => {
+    if (!uploading) return undefined;
+    let disposed = false;
+    const timer = window.setInterval(() => {
+      (async () => {
+        const progress = await mainApi.getGoogleDriveUploadProgress();
+        if (!disposed) setUploadProgress(progress);
+      })().catch(() => undefined);
+    }, 300);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [uploading]);
+
   const disconnect = useCallback(async () => {
     stopPreview();
     setLoading(true);
@@ -278,13 +323,13 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   }, [onOpenChange, onOpenCloudFile, stopPreview]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading && !previewLoading) { if (!nextOpen) stopPreview(); onOpenChange(nextOpen); } }}>
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading && !previewLoading && !uploading && !connecting) { if (!nextOpen) stopPreview(); onOpenChange(nextOpen); } }}>
       <Dialog.Portal>
         <Dialog.Overlay />
         <Dialog.Content style={{ width: 'min(900px, calc(100vw - 2rem))', maxHeight: '85vh', overflow: 'auto' }}>
           <Dialog.Title>{t('Google Drive')}</Dialog.Title>
           <Dialog.Description>
-            {t('Browse your Drive files. CloudCut requests read-only access and does not change source files.')}
+            {t('Browse your Drive files. Upload access is optional and creates new files only.')}
           </Dialog.Description>
           <Dialog.CloseButton />
           <div style={{ marginTop: '.8em' }}>
@@ -348,13 +393,24 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
               <div style={{ display: 'flex', alignItems: 'center', gap: '.7em', flexWrap: 'wrap' }}>
                 <strong>{status.user?.emailAddress ?? t('Google Drive connected')}</strong>
                 <span style={{ flex: 1 }} />
-                <Button disabled={loading || downloading || previewLoading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
+                {!status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => enableUpload().catch(() => undefined)}>{t('Enable upload permission')}</Button>}
+                {status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => uploadVideo().catch(() => undefined)}>{t('Upload local video to My Drive')}</Button>}
+                <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
+              {uploading && (
+                <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
+                  <span>{t('Uploading new video to My Drive')}</span>
+                  <progress aria-label={t('Upload progress')} max={uploadProgress.total || 1} value={uploadProgress.uploaded} />
+                  <span>{formatSize(String(uploadProgress.uploaded))} / {formatSize(String(uploadProgress.total))}</span>
+                  <Button onClick={() => mainApi.cancelGoogleDriveUpload().catch((cancelError: unknown) => setError(getErrorMessage(cancelError)))}>{t('Cancel upload')}</Button>
+                </div>
+              )}
+              {uploadNotice && <p role="status">{t('Upload finished')}: {uploadNotice}</p>}
               <div style={{ display: 'flex', gap: '.6em', flexWrap: 'wrap' }}>
                 <select
                   aria-label={t('Drive')}
-                  disabled={loading || downloading || previewLoading}
+                  disabled={loading || downloading || previewLoading || connecting || uploading}
                   value={selectedDriveId}
                   onChange={(event) => selectDrive(event.target.value)}
                   style={{ padding: '.55em', minWidth: '12em' }}
@@ -370,7 +426,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                     onChange={(event) => setQuery(event.target.value)}
                     style={{ flex: 1, minWidth: 0, padding: '.55em' }}
                   />
-                  <Button type="submit" disabled={loading || downloading || previewLoading}>{t('Search')}</Button>
+                  <Button type="submit" disabled={loading || downloading || previewLoading || connecting || uploading}>{t('Search')}</Button>
                 </form>
               </div>
 
@@ -412,7 +468,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                     <button
                       key={file.id}
                       type="button"
-                      disabled={loading || downloading || previewLoading}
+                      disabled={loading || downloading || previewLoading || connecting || uploading}
                       onClick={() => { stopPreview(); if (isFolder) openFolder(file); else setSelectedFile(file); }}
                       style={{
                         display: 'flex',
@@ -437,13 +493,13 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '.5em' }}>
-                {nextPageToken && <Button disabled={loading || downloading || previewLoading} onClick={loadMore}>{t('Load more')}</Button>}
+                {nextPageToken && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={loadMore}>{t('Load more')}</Button>}
                 <span style={{ flex: 1 }} />
                 {selectedFile && (
                   <>
                     <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
-                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
-                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
                     {selectedFile.webViewLink && (
                       <Button onClick={() => mainApi.openExternal(selectedFile.webViewLink!)}>{t('Open in Drive')}</Button>
                     )}
