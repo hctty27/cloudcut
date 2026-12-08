@@ -66,9 +66,11 @@ export interface StorageProvider {
 
 ### Google Drive 读取策略
 
-- 先实现用户授权、文件元数据、分页目录浏览和文件选择。
-- `drive.file` 适合应用创建或用户通过 Picker 选择并授权的文件。
-- 如果产品要求直接浏览用户整个 Drive，则需要评估 `drive.readonly` 等更广权限；这涉及 Google OAuth 验证和受限权限要求，必须先做权限验证再定案。
+- P2 桌面端采用 OAuth 2.0 Authorization Code + PKCE，系统浏览器授权，127.0.0.1 随机端口 loopback 回调；校验随机 `state`，不使用嵌入式 WebView。
+- CloudCut 当前申请 `drive.readonly`，用于完整浏览 My Drive、共享云端硬盘、目录、搜索和视频元数据；该 scope 属于 Restricted Scope，公开分发前需按 Google 要求完成验证。
+- `drive.file` 只覆盖应用创建或用户明确选择并授权给应用的文件，不满足完整 Drive 目录浏览目标。
+- `drive.readonly` 不提供上传权限。P3 实现上传时必须单独评估最小写权限和重新授权流程；Google Installed App 不支持 Incremental Authorization。
+- 列举共享云端硬盘时使用 Drive API v3 的 `supportsAllDrives`、`includeItemsFromAllDrives` 和 `corpora=drive`。
 - 预览可以研究 HTTP Range / 分段读取；但不能假设所有容器和编码都能可靠随机访问。
 
 ## 5. 本机处理模式

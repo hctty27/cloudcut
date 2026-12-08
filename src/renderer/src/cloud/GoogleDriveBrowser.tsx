@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { SyntheticEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FaFile, FaFolder, FaVideo } from 'react-icons/fa';
+
+import type {
+  GoogleDriveFile,
+  GoogleDriveStatus,
+  GoogleSharedDrive,
+} from '../../../common/cloud/googleDrive.js';
+import Button, { DialogButton } from '../components/Button';
+import * as Dialog from '../components/Dialog';
+import mainApi from '../mainApi.js';
+
+interface Breadcrumb {
+  id: string;
+  name: string;
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function formatSize(value: string | undefined) {
+  if (!value) return undefined;
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes)) return undefined;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function formatDuration(value: string | undefined) {
+  if (!value) return undefined;
+  const milliseconds = Number(value);
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) return undefined;
+  const seconds = Math.floor(milliseconds / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainingSeconds = seconds % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`
+    : `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
+function GoogleDriveBrowser({ open, onOpenChange }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState<GoogleDriveStatus>();
+  const [clientId, setClientId] = useState('');
+  const [drives, setDrives] = useState<GoogleSharedDrive[]>([]);
+  const [selectedDriveId, setSelectedDriveId] = useState('');
+  const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([{ id: 'root', name: 'My Drive' }]);
+  const [currentFolderId, setCurrentFolderId] = useState('root');
+  const [query, setQuery] = useState('');
+  const [files, setFiles] = useState<GoogleDriveFile[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string>();
+  const [selectedFile, setSelectedFile] = useState<GoogleDriveFile>();
+  const [loading, setLoading] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const loadFiles = useCallback(async (
+    parentId: string,
+    driveId: string | undefined,
+    searchQuery: string,
+    pageToken: string | undefined,
+    append: boolean,
+  ) => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const page = await mainApi.listGoogleDriveFiles({
+        parentId,
+        ...(driveId && { driveId }),
+        ...(searchQuery && { query: searchQuery }),
+        ...(pageToken && { pageToken }),
+      });
+      setFiles((previous) => (append ? [...previous, ...page.files] : page.files));
+      setNextPageToken(page.nextPageToken);
+      setCurrentFolderId(parentId);
+      setSelectedFile(undefined);
+    } catch (loadError) {
+      setError(getErrorMessage(loadError));
+      throw loadError;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      const nextStatus = await mainApi.getGoogleDriveStatus();
+      setError(undefined);
+      setStatus(nextStatus);
+      setClientId(nextStatus.clientId ?? '');
+      if (nextStatus.connected) {
+        setSelectedDriveId('');
+        setBreadcrumbs([{ id: 'root', name: 'My Drive' }]);
+        setQuery('');
+        const sharedDrives = await mainApi.listGoogleSharedDrives();
+        setDrives(sharedDrives);
+        await loadFiles('root', undefined, '', undefined, false);
+      }
+    } catch (refreshError) {
+      setError(getErrorMessage(refreshError));
+    } finally {
+      setLoading(false);
+    }
+  }, [loadFiles]);
+
+  useEffect(() => {
+    if (open) {
+      // The first state update happens only after the asynchronous main-process status request.
+      // eslint-disable-next-line react/set-state-in-effect
+      refreshStatus().catch(() => undefined);
+    }
+  }, [open, refreshStatus]);
+
+  const connect = useCallback(async () => {
+    setConnecting(true);
+    setError(undefined);
+    try {
+      await mainApi.setGoogleDriveClientId(clientId);
+      const nextStatus = await mainApi.connectGoogleDrive();
+      setStatus(nextStatus);
+      setClientId(nextStatus.clientId ?? clientId);
+      const sharedDrives = await mainApi.listGoogleSharedDrives();
+      setDrives(sharedDrives);
+      setSelectedDriveId('');
+      setBreadcrumbs([{ id: 'root', name: 'My Drive' }]);
+      await loadFiles('root', undefined, '', undefined, false);
+    } catch (connectError) {
+      setError(getErrorMessage(connectError));
+    } finally {
+      setConnecting(false);
+    }
+  }, [clientId, loadFiles]);
+
+  const disconnect = useCallback(async () => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const nextStatus = await mainApi.disconnectGoogleDrive();
+      setStatus(nextStatus);
+      setDrives([]);
+      setFiles([]);
+      setSelectedFile(undefined);
+      setSelectedDriveId('');
+      setBreadcrumbs([{ id: 'root', name: 'My Drive' }]);
+    } catch (disconnectError) {
+      setError(getErrorMessage(disconnectError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const selectDrive = useCallback((driveId: string) => {
+    setSelectedDriveId(driveId);
+    const drive = drives.find((item) => item.id === driveId);
+    const root = driveId ? { id: driveId, name: drive?.name ?? t('Shared drive') } : { id: 'root', name: t('My Drive') };
+    setBreadcrumbs([root]);
+    loadFiles(root.id, driveId || undefined, query, undefined, false).catch(() => undefined);
+  }, [drives, loadFiles, query, t]);
+
+  const openFolder = useCallback((file: GoogleDriveFile) => {
+    setBreadcrumbs((previous) => [...previous, { id: file.id, name: file.name }]);
+    loadFiles(file.id, selectedDriveId || undefined, query, undefined, false).catch(() => undefined);
+  }, [loadFiles, query, selectedDriveId]);
+
+  const navigateToBreadcrumb = useCallback((index: number) => {
+    const nextBreadcrumbs = breadcrumbs.slice(0, index + 1);
+    const folder = nextBreadcrumbs.at(-1);
+    if (!folder) return;
+    setBreadcrumbs(nextBreadcrumbs);
+    loadFiles(folder.id, selectedDriveId || undefined, query, undefined, false).catch(() => undefined);
+  }, [breadcrumbs, loadFiles, query, selectedDriveId]);
+
+  const search = useCallback((event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const folder = breadcrumbs.at(-1);
+    if (!folder) return;
+    loadFiles(folder.id, selectedDriveId || undefined, query.trim(), undefined, false).catch(() => undefined);
+  }, [breadcrumbs, loadFiles, query, selectedDriveId]);
+
+  const loadMore = useCallback(() => {
+    if (!nextPageToken) return;
+    loadFiles(currentFolderId, selectedDriveId || undefined, query.trim(), nextPageToken, true).catch(() => undefined);
+  }, [currentFolderId, loadFiles, nextPageToken, query, selectedDriveId]);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay />
+        <Dialog.Content style={{ width: 'min(900px, calc(100vw - 2rem))', maxHeight: '85vh', overflow: 'auto' }}>
+          <Dialog.Title>{t('Google Drive')}</Dialog.Title>
+          <Dialog.Description>
+            {t('Browse your Drive files. CloudCut requests read-only access and does not change source files.')}
+          </Dialog.Description>
+          <Dialog.CloseButton />
+
+          {!status?.connected ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '.8em', marginTop: '1em' }}>
+              <label htmlFor="google-drive-client-id">{t('Google OAuth Desktop client ID')}</label>
+              <input
+                id="google-drive-client-id"
+                value={clientId}
+                onChange={(event) => setClientId(event.target.value)}
+                placeholder="…apps.googleusercontent.com"
+                autoComplete="off"
+                spellCheck={false}
+                style={{ width: '100%', padding: '.65em', boxSizing: 'border-box' }}
+              />
+              <div style={{ color: 'var(--gray-11)', fontSize: '.9em', whiteSpace: 'normal' }}>
+                {t('Create a CloudCut-specific Desktop OAuth client in Google Cloud Console. Do not reuse credentials created for another app.')}
+              </div>
+              <div style={{ color: 'var(--gray-11)', fontSize: '.9em', whiteSpace: 'normal' }}>
+                {t('Google Drive read-only access is a restricted OAuth scope and may require app verification before public distribution.')}
+              </div>
+              <Dialog.ButtonRow>
+                <Button onClick={() => mainApi.openExternal('https://console.cloud.google.com/auth/clients')}>
+                  {t('Open Google Cloud Console')}
+                </Button>
+                <DialogButton primary disabled={!clientId.trim() || connecting} onClick={() => connect().catch(() => undefined)}>
+                  {t(connecting ? 'Connecting…' : 'Save and connect')}
+                </DialogButton>
+              </Dialog.ButtonRow>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '.8em', marginTop: '1em' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.7em', flexWrap: 'wrap' }}>
+                <strong>{status.user?.emailAddress ?? t('Google Drive connected')}</strong>
+                <span style={{ flex: 1 }} />
+                <Button disabled={loading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
+              </div>
+
+              <div style={{ display: 'flex', gap: '.6em', flexWrap: 'wrap' }}>
+                <select
+                  aria-label={t('Drive')}
+                  disabled={loading}
+                  value={selectedDriveId}
+                  onChange={(event) => selectDrive(event.target.value)}
+                  style={{ padding: '.55em', minWidth: '12em' }}
+                >
+                  <option value="">{t('My Drive')}</option>
+                  {drives.map((drive) => <option key={drive.id} value={drive.id}>{drive.name}</option>)}
+                </select>
+                <form onSubmit={search} style={{ display: 'flex', flex: 1, minWidth: '14em', gap: '.4em' }}>
+                  <input
+                    aria-label={t('Search current folder')}
+                    placeholder={t('Search current folder')}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    style={{ flex: 1, minWidth: 0, padding: '.55em' }}
+                  />
+                  <Button type="submit" disabled={loading}>{t('Search')}</Button>
+                </form>
+              </div>
+
+              <div style={{ display: 'flex', gap: '.35em', alignItems: 'center', flexWrap: 'wrap', fontSize: '.9em' }}>
+                {breadcrumbs.map((crumb, index) => (
+                  <span key={crumb.id} style={{ display: 'inline-flex', gap: '.35em', alignItems: 'center' }}>
+                    {index > 0 && <span style={{ color: 'var(--gray-9)' }}>/</span>}
+                    <Button
+                      disabled={loading || index === breadcrumbs.length - 1}
+                      onClick={() => navigateToBreadcrumb(index)}
+                      style={{ padding: '.2em .35em' }}
+                    >
+                      {crumb.name}
+                    </Button>
+                  </span>
+                ))}
+              </div>
+
+              <div style={{ minHeight: '15em', maxHeight: '38vh', overflow: 'auto', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
+                {loading && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('Loading…')}</div>}
+                {!loading && files.length === 0 && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('This folder is empty.')}</div>}
+                {files.map((file) => {
+                  const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
+                  const isSelected = selectedFile?.id === file.id;
+                  let FileIcon = FaFile;
+                  if (isFolder) FileIcon = FaFolder;
+                  else if (file.mimeType.startsWith('video/')) FileIcon = FaVideo;
+                  return (
+                    <button
+                      key={file.id}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => (isFolder ? openFolder(file) : setSelectedFile(file))}
+                      style={{
+                        display: 'flex',
+                        width: '100%',
+                        alignItems: 'center',
+                        gap: '.7em',
+                        padding: '.65em .8em',
+                        border: 0,
+                        borderBottom: '1px solid var(--gray-4)',
+                        background: isSelected ? 'var(--accent-a3)' : 'transparent',
+                        color: 'var(--gray-12)',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span aria-hidden="true"><FileIcon /></span>
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
+                      <span style={{ color: 'var(--gray-10)', fontSize: '.85em', whiteSpace: 'nowrap' }}>{formatSize(file.size) ?? ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.5em' }}>
+                {nextPageToken && <Button disabled={loading} onClick={loadMore}>{t('Load more')}</Button>}
+                <span style={{ flex: 1 }} />
+                {selectedFile && (
+                  <>
+                    <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
+                    {selectedFile.webViewLink && (
+                      <Button onClick={() => mainApi.openExternal(selectedFile.webViewLink!)}>{t('Open in Drive')}</Button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {selectedFile && (
+                <div style={{ padding: '.8em', background: 'var(--gray-a2)', borderRadius: 6, fontSize: '.9em', overflowWrap: 'anywhere' }}>
+                  <strong>{selectedFile.name}</strong>
+                  <div>{selectedFile.mimeType}</div>
+                  {formatSize(selectedFile.size) && <div>{formatSize(selectedFile.size)}</div>}
+                  {formatDuration(selectedFile.videoMediaMetadata?.durationMillis) && <div>{t('Duration')}: {formatDuration(selectedFile.videoMediaMetadata?.durationMillis)}</div>}
+                  {selectedFile.modifiedTime && <div>{t('Modified')}: {new Date(selectedFile.modifiedTime).toLocaleString()}</div>}
+                  <div style={{ marginTop: '.5em', color: 'var(--gray-11)' }}>
+                    {t('Cloud file selection is available now. Managed local caching and editing will be added in P3.')}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {error && (
+            <div role="alert" style={{ marginTop: '1em', padding: '.7em', background: 'var(--red-a3)', color: 'var(--red-11)', borderRadius: 6, whiteSpace: 'normal' }}>
+              {error}
+            </div>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+export default GoogleDriveBrowser;

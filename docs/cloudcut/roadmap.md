@@ -21,11 +21,14 @@
 
 ## P2：Google Drive 基础
 
-- OAuth 2.0 + PKCE / 服务端授权。
-- Scope 验证与授权说明。
-- 我的云端硬盘 / 共享云端硬盘目录浏览。
-- 文件搜索、分页、元数据和多选。
-- 授权断开与 Token 安全存储。
+- [x] 桌面端 OAuth 2.0 Authorization Code + PKCE，使用 127.0.0.1 随机端口回调和 state 校验。
+- [x] Refresh Token 使用 Electron safeStorage 加密保存；提供连接状态、断开与撤销入口。
+- [x] Google Drive API v3 只读访问、文件元数据、目录分页和共享云端硬盘列表。
+- [x] 空白编辑器中提供云盘浏览器、当前目录搜索、面包屑导航和文件选择。
+- [ ] 创建 CloudCut 专用 Google Cloud 项目 / Desktop OAuth Client，并完成真实账号授权验收。
+- [ ] 根据 Google OAuth 验证要求准备隐私政策与公开分发验证材料。
+
+说明：P2 目前完成代码与本地质量门禁；真实 Google OAuth 端到端验证需要 CloudCut 自己的 Desktop Client ID。
 
 ## P3：本机处理
 

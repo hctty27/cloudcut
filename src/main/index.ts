@@ -42,6 +42,7 @@ import * as ffmpeg from './ffmpeg.js';
 import * as compatPlayer from './compatPlayer.js';
 import { downloadMediaUrl } from './ffmpeg.js';
 import { hasDisabledNetworking, setDisableNetworking } from './networking.js';
+import GoogleDriveService from './cloud/googleDrive.js';
 
 
 electronUnhandled({ showDialog: true, logger: (err) => logger.error('electron-unhandled', err) });
@@ -470,7 +471,15 @@ function sendOsNotification(options: NotificationConstructorOptions) {
   notification.show();
 }
 
+const googleDriveService = new GoogleDriveService();
+
 const remoteApi = {
+  setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId),
+  getGoogleDriveStatus: () => googleDriveService.getStatus(),
+  connectGoogleDrive: () => googleDriveService.connect(),
+  disconnectGoogleDrive: () => googleDriveService.disconnect(),
+  listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
+  listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
   pathExists,
   downloadMediaUrl,
   fileTypeFromFile,

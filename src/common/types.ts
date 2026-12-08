@@ -129,6 +129,7 @@ export const configSchema = z.object({
   keyframesEnabled: z.boolean(),
   reducedMotion: z.enum(['always', 'never', 'user']),
   ffmpegHwaccel: ffmpegHwAccelSchema,
+  googleDriveClientId: z.string().trim().max(512).optional(),
 });
 export type Config = z.infer<typeof configSchema>;
 

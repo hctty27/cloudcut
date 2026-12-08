@@ -79,6 +79,12 @@ Lossless cuts can only start at a keyframe, so a cut starts at the keyframe befo
   - Optionally with the original timestamps in the image file names
 - Losslessly download videos over HTTP (for example HLS `.m3u8`), saved as MKV
 
+## Cloud storage
+
+- Connect Google Drive using OAuth 2.0 + PKCE with read-only access
+- Browse My Drive and shared drives, navigate folders, search the current folder, and inspect file metadata
+- Select cloud files without changing the source; managed local caching and editing are planned for a later phase
+
 ## Workflow
 
 - Open many files as a batch list, and go through them one at a time (there's no batch export, but see [Batch processing](batch.md))
