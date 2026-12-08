@@ -3,11 +3,12 @@ import { safeStorage, shell } from 'electron';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 
 import * as configStore from '../configStore.js';
 import cacheMedia from './mediaCache.js';
+import { CACHE_DIRECTORY, EXPORT_DIRECTORY } from '../../common/cloud/mediaCache.js';
 import MediaPreview from './mediaPreview.js';
 import { throwIfDisabledNetworking } from '../networking.js';
 import {
@@ -240,8 +241,10 @@ export default class GoogleDriveService {
       const params = new URLSearchParams({ fields: 'id,name,mimeType,size,md5Checksum,capabilities(canDownload)', supportsAllDrives: 'true' });
       const metadata = z.object({ name: z.string(), mimeType: z.string(), size: z.string(), md5Checksum: z.string().optional(), capabilities: z.object({ canDownload: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`${path}?${params.toString()}`, accessToken));
       if (!metadata.mimeType.startsWith('video/') || !metadata.capabilities.canDownload) throw new Error('Only downloadable video files can be opened.');
-      return await cacheMedia({
-        root: join(dirname(configStore.getConfigPath()), 'cloudcut-media-cache'),
+      const base = dirname(configStore.getConfigPath());
+      const cachedPath = await cacheMedia({
+        root: join(base, CACHE_DIRECTORY),
+        fileId: id,
         name: metadata.name,
         size: Number(metadata.size),
         md5: metadata.md5Checksum,
@@ -249,6 +252,8 @@ export default class GoogleDriveService {
         onProgress: (received, total) => { this.downloadProgress = { ...this.downloadProgress, received, total }; },
         response: async () => fetch(`${DRIVE_API}${path}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60 * 60 * 1000)]) }),
       });
+      await mkdir(join(base, EXPORT_DIRECTORY, basename(dirname(cachedPath))), { recursive: true });
+      return cachedPath;
     } finally {
       this.downloadController = undefined;
     }

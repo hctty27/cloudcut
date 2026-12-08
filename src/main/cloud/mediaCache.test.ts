@@ -1,6 +1,6 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -26,6 +26,29 @@ describe('streamed local cache', () => {
     const md5 = createHash('md5').update(body).digest('hex');
     const file = await cacheMedia({ root, name: 'video.mp4', size: body.length, md5, response: async () => new Response(body) });
     await expect(readFile(file, 'utf8')).resolves.toBe(body);
+  });
+
+  it('reuses verified content for the same Drive file and avoids another request', async () => {
+    const root = await createRoot();
+    const body = 'abc';
+    const md5 = createHash('md5').update(body).digest('hex');
+    const input = { root, fileId: 'file-1', name: 'video.mp4', size: body.length, md5 };
+    const first = await cacheMedia({ ...input, response: async () => new Response(body) });
+    const second = await cacheMedia({ ...input, response: async () => { throw new Error('Unexpected network request'); } });
+    expect(second).toBe(first);
+    await writeFile(first, 'xyz');
+    const third = await cacheMedia({ ...input, response: async () => new Response(body) });
+    expect(third).not.toBe(first);
+    await expect(readFile(third, 'utf8')).resolves.toBe(body);
+    await expect(readFile(first, 'utf8')).resolves.toBe('xyz');
+  });
+
+  it('does not reuse data without a checksum', async () => {
+    const root = await createRoot();
+    const input = { root, fileId: 'file-1', name: 'video.mp4', size: 3, response: async () => new Response('abc') };
+    const first = await cacheMedia(input);
+    const second = await cacheMedia(input);
+    expect(second).not.toBe(first);
   });
 
   it('removes partial data on size mismatch', async () => {

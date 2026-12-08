@@ -8,6 +8,7 @@ import type { ExecaError } from 'execa';
 import confetti from 'canvas-confetti';
 import invariant from 'tiny-invariant';
 
+import { EXPORT_DIRECTORY, isManagedCacheSource } from '../../common/cloud/mediaCache';
 import { ffmpegExtractWindow } from './util/constants';
 import { appName } from '../../main/common';
 import type { EnableImportChapters, Html5ifyMode } from '../../common/types';
@@ -42,7 +43,12 @@ export function getOutDir(customOutDir: undefined, filePath: undefined): undefin
 export function getOutDir(customOutDir: string | undefined, filePath: string | undefined): string | undefined;
 export function getOutDir(customOutDir?: string | undefined, filePath?: string | undefined) {
   if (customOutDir != null) return customOutDir;
-  if (filePath != null) return getFileDir(filePath);
+  if (filePath != null) {
+    const directory = dirname(filePath);
+    const parent = dirname(directory);
+    if (isManagedCacheSource(basename(parent), basename(directory), basename(filePath))) return join(dirname(parent), EXPORT_DIRECTORY, basename(directory));
+    return directory;
+  }
   return undefined;
 }
 
