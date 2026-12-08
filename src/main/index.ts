@@ -43,6 +43,12 @@ import * as compatPlayer from './compatPlayer.js';
 import { downloadMediaUrl } from './ffmpeg.js';
 import { hasDisabledNetworking, setDisableNetworking } from './networking.js';
 import GoogleDriveService from './cloud/googleDrive.js';
+import { getManagedCloudExportDirectory } from './cloud/mediaLocations.js';
+import { getCloudCacheSettings, setCloudCacheSettings, maintainCloudCacheAtStartup } from './cloud/cacheSettings.js';
+
+const googleDriveService = new GoogleDriveService();
+
+electron.protocol.registerSchemesAsPrivileged([{ scheme: 'cloudcut-media', privileges: { standard: true, secure: true, stream: true } }]);
 
 
 electronUnhandled({ showDialog: true, logger: (err) => logger.error('electron-unhandled', err) });
@@ -183,6 +189,10 @@ function createWindow() {
 
   if (savedBounds.isMaximized) mainWindow.maximize();
 
+  // The inherited renderer has Node access; never navigate it to remote content.
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
   remote.enable(mainWindow.webContents);
 
   attachContextMenu(mainWindow);
@@ -237,7 +247,9 @@ async function openExternal(url: string) {
     logger.warn('openExternal blocked because networking is disabled', url);
     return;
   }
-  await shell.openExternal(url);
+  const target = new URL(url);
+  if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) throw new Error('Unsupported external URL.');
+  await shell.openExternal(target.href);
 }
 
 function updateMenu() {
@@ -316,6 +328,10 @@ async function init() {
       return;
     }
 
+    if (!allowMultipleInstances && !process.mas && !(argv._?.length)) {
+      await maintainCloudCacheAtStartup().catch((error: unknown) => logger.error('Cloud cache maintenance failed', error));
+    }
+
     // On macOS, the system enforces single instance automatically when users try to open a second instance of your app in Finder, and the open-file and open-url events will be emitted for that.
     // However when users start your app in command line, the system's single instance mechanism will be bypassed, and you have to use this method to ensure single instance.
     // This can be tested with one terminal: npx electron .
@@ -392,6 +408,7 @@ async function init() {
 
     logger.info('Waiting for app to become ready');
     await readyPromise;
+    electron.protocol.handle('cloudcut-media', (request) => googleDriveService.handlePreview(request));
 
     // https://www.electronjs.org/docs/latest/tutorial/dark-mode
     // also affects what `prefers-color-scheme` reports in the renderer
@@ -471,15 +488,35 @@ function sendOsNotification(options: NotificationConstructorOptions) {
   notification.show();
 }
 
-const googleDriveService = new GoogleDriveService();
 
 const remoteApi = {
   setGoogleDriveClientId: (clientId: unknown) => googleDriveService.setClientId(clientId),
   getGoogleDriveStatus: () => googleDriveService.getStatus(),
+  getCloudCacheSettings,
+  setCloudCacheSettings,
   connectGoogleDrive: (clientSecret: unknown) => googleDriveService.connect(clientSecret),
+  enableGoogleDriveUpload: () => googleDriveService.enableUpload(),
+  chooseAndUploadGoogleDriveVideo: (parentId: unknown) => googleDriveService.chooseAndUploadVideo(parentId),
+  getCloudOfferExportUpload: () => configStore.get('cloudOfferExportUpload'),
+  getCloudExportParentId: () => configStore.get('cloudExportParentId'),
+  setCloudExportParentId: (value: unknown) => { if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,1024}$/.test(value)) throw new Error('Invalid cloud export destination.'); configStore.set('cloudExportParentId', value); },
+  getCloudExportUploadProgress: () => googleDriveService.getExportUploadProgress(),
+  cancelCloudExportUpload: () => googleDriveService.cancelExportUpload(),
+  setCloudOfferExportUpload: (value: boolean) => { if (typeof value !== 'boolean') throw new Error('Invalid upload preference.'); configStore.set('cloudOfferExportUpload', value); },
+  offerGoogleDriveExportUpload: (value: unknown) => googleDriveService.offerExportUpload(value),
+  getGoogleDriveUploadProgress: () => googleDriveService.getUploadProgress(),
+  getPendingGoogleDriveUpload: () => googleDriveService.getPendingUpload(),
+  resumePendingGoogleDriveUpload: () => googleDriveService.resumePendingUpload(),
+  discardPendingGoogleDriveUpload: () => googleDriveService.discardPendingUpload(),
+  cancelGoogleDriveUpload: () => googleDriveService.cancelUpload(),
   disconnectGoogleDrive: () => googleDriveService.disconnect(),
   listGoogleSharedDrives: () => googleDriveService.listSharedDrives(),
   listGoogleDriveFiles: (input: unknown) => googleDriveService.listFiles(input),
+  downloadGoogleDriveVideo: (id: unknown) => googleDriveService.downloadVideo(id),
+  getGoogleDriveDownloadProgress: () => googleDriveService.getDownloadProgress(),
+  cancelGoogleDriveDownload: () => googleDriveService.cancelDownload(),
+  openGoogleDrivePreview: (id: unknown) => googleDriveService.openPreview(id),
+  closeGoogleDrivePreview: () => googleDriveService.closePreview(),
   pathExists,
   downloadMediaUrl,
   fileTypeFromFile,
@@ -500,6 +537,7 @@ export type RemoteRpcApi = {
 
 // using @electron/remote
 const remoteApiLegacy = {
+  getManagedCloudExportDirectory,
   ffmpeg,
   i18n: i18nCommon,
   compatPlayer,
@@ -527,7 +565,9 @@ app.addListener('remote-require', (event: { returnValue: RemoteApiLegacy }, _web
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-ipcMain.handle('__electron_rpc__', async (_event, method: keyof RemoteApi, args: any[]) => {
+ipcMain.handle('__electron_rpc__', async (event, method: keyof RemoteApi, args: any[]) => {
+  assert.ok(mainWindow && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame, 'Untrusted RPC sender');
+  assert.ok(Object.hasOwn(remoteApi, method) && Array.isArray(args), 'Invalid RPC request');
   const fn = remoteApi[method];
   assert.ok(fn, `Unknown API method: ${method}`);
   // @ts-expect-error don't know how to type

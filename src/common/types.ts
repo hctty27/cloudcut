@@ -130,6 +130,11 @@ export const configSchema = z.object({
   reducedMotion: z.enum(['always', 'never', 'user']),
   ffmpegHwaccel: ffmpegHwAccelSchema,
   googleDriveClientId: z.string().trim().max(512).optional(),
+  cloudOfferExportUpload: z.boolean(),
+  cloudExportParentId: z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/),
+  cloudCacheLimitGiB: z.number().int().min(1).max(1024),
+  cloudCacheAutoTrim: z.boolean(),
+  cloudCacheClearOnLaunch: z.boolean(),
 });
 export type Config = z.infer<typeof configSchema>;
 

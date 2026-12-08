@@ -8,6 +8,7 @@ import type { ExecaError } from 'execa';
 import confetti from 'canvas-confetti';
 import invariant from 'tiny-invariant';
 
+import { isManagedCacheSource } from '../../common/cloud/mediaCache';
 import { ffmpegExtractWindow } from './util/constants';
 import { appName } from '../../main/common';
 import type { EnableImportChapters, Html5ifyMode } from '../../common/types';
@@ -18,7 +19,7 @@ import { dirname, parse as parsePath, join, extname, isAbsolute, resolve, basena
 const { stat, lstat, readdir, utimes, unlink, open, access, constants: { R_OK, W_OK } } = window.require('node:fs/promises');
 const remote = window.require('@electron/remote');
 const { app } = remote;
-const { isWindows, isMac } = remote.require('./index.js');
+const { isWindows, isMac, getManagedCloudExportDirectory } = remote.require('./index.js');
 const { ipcRenderer } = window.require('electron');
 
 const appVersion = app.getVersion();
@@ -42,7 +43,15 @@ export function getOutDir(customOutDir: undefined, filePath: undefined): undefin
 export function getOutDir(customOutDir: string | undefined, filePath: string | undefined): string | undefined;
 export function getOutDir(customOutDir?: string | undefined, filePath?: string | undefined) {
   if (customOutDir != null) return customOutDir;
-  if (filePath != null) return getFileDir(filePath);
+  if (filePath != null) {
+    const directory = dirname(filePath);
+    const parent = dirname(directory);
+    if (isManagedCacheSource(basename(parent), basename(directory), basename(filePath))) {
+      const managed = getManagedCloudExportDirectory(filePath);
+      if (managed) return managed;
+    }
+    return directory;
+  }
   return undefined;
 }
 

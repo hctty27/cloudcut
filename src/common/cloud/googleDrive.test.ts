@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildGoogleDriveFilesQuery,
+  GOOGLE_DRIVE_FILE_SCOPE,
+  GOOGLE_DRIVE_READONLY_SCOPE,
+  hasGoogleDriveWriteScope,
   escapeGoogleDriveQueryValue,
   googleDriveClientIdSchema,
   googleDriveClientSecretSchema,
@@ -10,6 +13,11 @@ import {
 } from './googleDrive.js';
 
 describe('Google Drive schemas', () => {
+  it('requires the exact per-file scope for uploads', () => {
+    expect(hasGoogleDriveWriteScope(GOOGLE_DRIVE_READONLY_SCOPE)).toBe(false);
+    expect(hasGoogleDriveWriteScope(`${GOOGLE_DRIVE_READONLY_SCOPE} ${GOOGLE_DRIVE_FILE_SCOPE}`)).toBe(true);
+    expect(hasGoogleDriveWriteScope(`${GOOGLE_DRIVE_FILE_SCOPE}.invalid`)).toBe(false);
+  });
   it('requires a nonempty desktop client secret', () => {
     expect(googleDriveClientSecretSchema.parse(' test-placeholder ')).toBe('test-placeholder');
     expect(() => googleDriveClientSecretSchema.parse(' ')).toThrow(/.+/);

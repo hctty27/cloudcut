@@ -1215,6 +1215,30 @@ function App() {
       const exportedPaths = willMerge && mergedOutFilePath != null ? [mergedOutFilePath] : outFiles.map((f) => f.path);
       const [revealPath] = exportedPaths;
       invariant(revealPath != null);
+      // Cloud upload is an optional follow-up; a failure must not invalidate the local export.
+      const cloudAbort = new AbortController();
+      let polling = true;
+      const cancelCloud = () => { mainApi.cancelCloudExportUpload().catch(() => undefined); };
+      cloudAbort.signal.addEventListener('abort', cancelCloud, { once: true });
+      const timer = window.setInterval(() => {
+        (async () => {
+          const state = await mainApi.getCloudExportUploadProgress();
+          if (!polling || !state.active) return;
+          setWorking({ text: t('Uploading new video to Google Drive'), abortController: cloudAbort });
+          setProgress(state.total > 0 ? state.uploaded / state.total : undefined);
+          if (cloudAbort.signal.aborted) cancelCloud();
+        })().catch(() => undefined);
+      }, 300);
+      try {
+        await mainApi.offerGoogleDriveExportUpload({ sourcePath: filePath, paths: exportedPaths });
+      } catch {
+        if (!cloudAbort.signal.aborted) errorToast(t('Cloud upload failed. Your local export is safe.'));
+      } finally {
+        polling = false;
+        window.clearInterval(timer);
+        cloudAbort.signal.removeEventListener('abort', cancelCloud);
+        setProgress(undefined);
+      }
       if (!hideAllNotifications) {
         showOsNotification(i18n.t('Export finished'));
         openCutFinishedDialog({ filePath: revealPath, warnings: [...warnings], notices: [...notices] });
@@ -2568,7 +2592,7 @@ function App() {
 
                   {/* Middle part (also shown in fullscreen): */}
                   <div style={{ position: 'relative', flexGrow: 1, overflow: 'hidden' }} ref={videoContainerRef}>
-                    {!isFileOpened && <NoFileLoaded mifiLink={mifiLink} currentCutSeg={currentCutSeg} onClick={openFilesDialog} darkMode={darkMode} keyBindingByAction={keyBindingByAction} />}
+                    {!isFileOpened && <NoFileLoaded mifiLink={mifiLink} currentCutSeg={currentCutSeg} onClick={openFilesDialog} onOpenCloudFile={async (path) => userOpenFiles([path])} darkMode={darkMode} keyBindingByAction={keyBindingByAction} />}
 
                     <div className="no-user-select" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, visibility: !isFileOpened || !hasVideo || bigWaveformEnabled ? 'hidden' : undefined }} onWheel={onTimelineWheel}>
                       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}

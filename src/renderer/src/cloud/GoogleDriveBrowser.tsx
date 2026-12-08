@@ -44,9 +44,10 @@ function formatDuration(value: string | undefined) {
     : `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
-function GoogleDriveBrowser({ open, onOpenChange }: {
+function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenCloudFile: (path: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<GoogleDriveStatus>();
@@ -62,7 +63,51 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
   const [selectedFile, setSelectedFile] = useState<GoogleDriveFile>();
   const [loading, setLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [pendingUpload, setPendingUpload] = useState<Awaited<ReturnType<typeof mainApi.getPendingGoogleDriveUpload>>>();
+  const [offerExportUpload, setOfferExportUpload] = useState(false);
+  const [exportParentId, setExportParentId] = useState('root');
+  const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0, active: false });
+  const [uploadNotice, setUploadNotice] = useState<string>();
+  const [downloadProgress, setDownloadProgress] = useState({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
+  const [cancelling, setCancelling] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [videosOnly, setVideosOnly] = useState(true);
   const [error, setError] = useState<string>();
+  const [cacheSettings, setCacheSettings] = useState<Awaited<ReturnType<typeof mainApi.getCloudCacheSettings>>>();
+  const [cacheBusy, setCacheBusy] = useState(false);
+
+  const openCacheSettings = useCallback(async () => {
+    setCacheBusy(true);
+    try {
+      setCacheSettings(await mainApi.getCloudCacheSettings());
+    } catch (cacheError) {
+      setError(getErrorMessage(cacheError));
+    } finally {
+      setCacheBusy(false);
+    }
+  }, []);
+
+  const saveCacheSettings = useCallback(async () => {
+    if (!cacheSettings) return;
+    setCacheBusy(true);
+    try {
+      const { limitGiB, autoTrim, clearOnLaunch } = cacheSettings;
+      await mainApi.setCloudCacheSettings({ limitGiB, autoTrim, clearOnLaunch });
+      setCacheSettings(undefined);
+    } catch (cacheError) {
+      setError(getErrorMessage(cacheError));
+    } finally {
+      setCacheBusy(false);
+    }
+  }, [cacheSettings]);
+
+  const stopPreview = useCallback(() => {
+    setPreviewUrl(undefined);
+    mainApi.closeGoogleDrivePreview().catch(() => undefined);
+  }, []);
 
   const loadFiles = useCallback(async (
     parentId: string,
@@ -71,6 +116,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     pageToken: string | undefined,
     append: boolean,
   ) => {
+    stopPreview();
     setLoading(true);
     setError(undefined);
     try {
@@ -90,11 +136,14 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [stopPreview]);
 
   const refreshStatus = useCallback(async () => {
     try {
       const nextStatus = await mainApi.getGoogleDriveStatus();
+      setOfferExportUpload(await mainApi.getCloudOfferExportUpload());
+      setExportParentId(await mainApi.getCloudExportParentId());
+      setPendingUpload(await mainApi.getPendingGoogleDriveUpload());
       setError(undefined);
       setStatus(nextStatus);
       setClientId(nextStatus.clientId ?? '');
@@ -142,7 +191,71 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     }
   }, [clientId, clientSecret, loadFiles]);
 
+  const enableUpload = useCallback(async () => {
+    setConnecting(true);
+    setError(undefined);
+    stopPreview();
+    try {
+      setStatus(await mainApi.enableGoogleDriveUpload());
+      await refreshStatus();
+    } catch (authError) {
+      setError(getErrorMessage(authError));
+    } finally {
+      setConnecting(false);
+    }
+  }, [refreshStatus, stopPreview]);
+
+  const uploadVideo = useCallback(async () => {
+    setUploading(true);
+    setUploadNotice(undefined);
+    setUploadProgress({ uploaded: 0, total: 0, active: false });
+    setError(undefined);
+    stopPreview();
+    try {
+      const result = await mainApi.chooseAndUploadGoogleDriveVideo(currentFolderId);
+      if (result) setUploadNotice(result.name);
+    } catch (uploadError) {
+      setError(getErrorMessage(uploadError));
+    } finally {
+      setUploading(false);
+      mainApi.getPendingGoogleDriveUpload().then(setPendingUpload).catch(() => undefined);
+    }
+  }, [currentFolderId, stopPreview]);
+
+  const recoverUpload = useCallback(async (discard: boolean) => {
+    setUploading(true);
+    setError(undefined);
+    setUploadNotice(undefined);
+    setUploadProgress({ uploaded: 0, total: 0, active: false });
+    stopPreview();
+    try {
+      if (discard) await mainApi.discardPendingGoogleDriveUpload();
+      else {
+        const result = await mainApi.resumePendingGoogleDriveUpload();
+        if (result) setUploadNotice(result.name);
+      }
+    } catch (recoveryError) {
+      setError(getErrorMessage(recoveryError));
+    } finally {
+      setUploading(false);
+      mainApi.getPendingGoogleDriveUpload().then(setPendingUpload).catch(() => undefined);
+    }
+  }, [stopPreview]);
+
+  useEffect(() => {
+    if (!uploading) return undefined;
+    let disposed = false;
+    const timer = window.setInterval(() => {
+      (async () => {
+        const progress = await mainApi.getGoogleDriveUploadProgress();
+        if (!disposed) setUploadProgress(progress);
+      })().catch(() => undefined);
+    }, 300);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [uploading]);
+
   const disconnect = useCallback(async () => {
+    stopPreview();
     setLoading(true);
     setError(undefined);
     try {
@@ -158,7 +271,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [stopPreview]);
 
   const selectDrive = useCallback((driveId: string) => {
     setSelectedDriveId(driveId);
@@ -193,16 +306,78 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
     loadFiles(currentFolderId, selectedDriveId || undefined, query.trim(), nextPageToken, true).catch(() => undefined);
   }, [currentFolderId, loadFiles, nextPageToken, query, selectedDriveId]);
 
+  const previewVideo = useCallback(async (file: GoogleDriveFile) => {
+    setPreviewLoading(true);
+    setError(undefined);
+    try {
+      setPreviewUrl(await mainApi.openGoogleDrivePreview(file.id));
+    } catch (previewError) {
+      setError(getErrorMessage(previewError));
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!downloading) return undefined;
+    let disposed = false;
+    const timer = window.setInterval(() => {
+      (async () => { const progress = await mainApi.getGoogleDriveDownloadProgress(); if (!disposed) setDownloadProgress(progress); })().catch(() => undefined);
+    }, 300);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [downloading]);
+
+  const elapsedSeconds = Math.max(1, downloadProgress.elapsedMs / 1000);
+  const downloadSpeed = downloadProgress.received / elapsedSeconds;
+  const remainingSeconds = downloadSpeed > 0 ? Math.max(0, (downloadProgress.total - downloadProgress.received) / downloadSpeed) : 0;
+
+  const openVideo = useCallback(async (file: GoogleDriveFile) => {
+    stopPreview();
+    setDownloadProgress({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
+    setDownloading(true);
+    setCancelling(false);
+    setError(undefined);
+    try {
+      const path = await mainApi.downloadGoogleDriveVideo(file.id);
+      if (path == null) return;
+      onOpenChange(false);
+      await onOpenCloudFile(path);
+    } catch (downloadError) {
+      setError(getErrorMessage(downloadError));
+    } finally {
+      setDownloading(false);
+      setCancelling(false);
+    }
+  }, [onOpenChange, onOpenCloudFile, stopPreview]);
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading && !previewLoading && !uploading && !connecting) { if (!nextOpen) stopPreview(); onOpenChange(nextOpen); } }}>
       <Dialog.Portal>
         <Dialog.Overlay />
         <Dialog.Content style={{ width: 'min(900px, calc(100vw - 2rem))', maxHeight: '85vh', overflow: 'auto' }}>
           <Dialog.Title>{t('Google Drive')}</Dialog.Title>
           <Dialog.Description>
-            {t('Browse your Drive files. CloudCut requests read-only access and does not change source files.')}
+            {t('Browse your Drive files. Upload access is optional and creates new files only.')}
           </Dialog.Description>
           <Dialog.CloseButton />
+          <div style={{ marginTop: '.8em' }}>
+            <Button disabled={cacheBusy || downloading || previewLoading || connecting} onClick={() => openCacheSettings().catch(() => undefined)}>{t('Cloud cache settings')}</Button>
+            {cacheSettings && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '.5em', padding: '.7em', marginTop: '.5em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
+                <span>{t('Cache usage')}: {formatSize(String(cacheSettings.usedBytes))}</span>
+                <span style={{ overflowWrap: 'anywhere' }}>{cacheSettings.cachePath}</span>
+                <label htmlFor="cloud-cache-limit">{t('Cache limit (GiB)')}</label>
+                <input id="cloud-cache-limit" type="number" min={1} max={1024} step={1} value={cacheSettings.limitGiB} onChange={(event) => setCacheSettings({ ...cacheSettings, limitGiB: Number(event.target.value) })} />
+                <label htmlFor="cloud-cache-auto-trim"><input id="cloud-cache-auto-trim" type="checkbox" checked={cacheSettings.autoTrim} onChange={(event) => setCacheSettings({ ...cacheSettings, autoTrim: event.target.checked })} /> {t('Trim cache on next clean launches')}</label>
+                <label htmlFor="cloud-cache-clear"><input id="cloud-cache-clear" type="checkbox" checked={cacheSettings.clearOnLaunch} onChange={(event) => setCacheSettings({ ...cacheSettings, clearOnLaunch: event.target.checked })} /> {t('Clear eligible cache at next clean launch')}</label>
+                <span style={{ fontSize: '.85em', color: 'var(--gray-11)' }}>{t('Cleanup is opt-in and runs only at startup. Cached source paths in saved projects may become unavailable. Exports and legacy cache folders are not deleted.')}</span>
+                <Dialog.ButtonRow>
+                  <Button disabled={cacheBusy} onClick={() => setCacheSettings(undefined)}>{t('Cancel')}</Button>
+                  <DialogButton primary disabled={cacheBusy || downloading || !Number.isSafeInteger(cacheSettings.limitGiB) || cacheSettings.limitGiB < 1 || cacheSettings.limitGiB > 1024} onClick={() => saveCacheSettings().catch(() => undefined)}>{t('Save')}</DialogButton>
+                </Dialog.ButtonRow>
+              </div>
+            )}
+          </div>
 
           {!status?.connected ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '.8em', marginTop: '1em' }}>
@@ -247,13 +422,63 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
               <div style={{ display: 'flex', alignItems: 'center', gap: '.7em', flexWrap: 'wrap' }}>
                 <strong>{status.user?.emailAddress ?? t('Google Drive connected')}</strong>
                 <span style={{ flex: 1 }} />
-                <Button disabled={loading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
+                {!status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => enableUpload().catch(() => undefined)}>{t('Enable upload permission')}</Button>}
+                {status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading || Boolean(selectedDriveId)} onClick={() => uploadVideo().catch(() => undefined)}>{t('Upload local video to current folder')}</Button>}
+                <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
+              {pendingUpload?.pending && (
+                <div style={{ padding: '.6em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
+                  <div>{t('Pending cloud upload')}: {pendingUpload.pending.name} · {formatSize(String(pendingUpload.pending.size))} · {t('Pending files')}: {pendingUpload.count}</div>
+                  <Button disabled={uploading || downloading || connecting || previewLoading || !status.canUpload} onClick={() => recoverUpload(false).catch(() => undefined)}>{t('Resume upload')}</Button>
+                  <Button disabled={uploading || downloading || connecting || previewLoading} onClick={() => recoverUpload(true).catch(() => undefined)}>{t('Forget pending upload queue')}</Button>
+                </div>
+              )}
+              {status.canUpload && (
+                <label htmlFor="cloud-offer-export-upload">
+                  <input
+                    id="cloud-offer-export-upload"
+                    type="checkbox"
+                    checked={offerExportUpload}
+                    disabled={uploading || connecting}
+                    onChange={(event) => {
+                      const value = event.target.checked;
+                      (async () => { await mainApi.setCloudOfferExportUpload(value); setOfferExportUpload(value); })().catch((preferenceError: unknown) => setError(getErrorMessage(preferenceError)));
+                    }}
+                  /> {t('Offer upload after cloud video export')}
+                </label>
+              )}
+              {pendingUpload && pendingUpload.history.length > 0 && (
+                <details>
+                  <summary>{t('Upload history')}</summary>
+                  <div style={{ maxHeight: '12em', overflow: 'auto' }}>
+                    {pendingUpload.history.map((item) => (
+                      <div key={item.fileId}>{item.name} · {formatSize(String(item.size))} · {new Date(item.completedAt).toLocaleString()}</div>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {status.canUpload && offerExportUpload && (
+                <div>
+                  <div>{t('Export upload destination')}: {exportParentId === 'root' ? t('My Drive') : exportParentId}</div>
+                  <Button disabled={loading || uploading || downloading || connecting || Boolean(selectedDriveId)} onClick={() => { (async () => { await mainApi.setCloudExportParentId(currentFolderId); setExportParentId(currentFolderId); })().catch((destinationError: unknown) => setError(getErrorMessage(destinationError))); }}>{t('Use current folder')}</Button>
+                  <Button disabled={uploading || connecting} onClick={() => { (async () => { await mainApi.setCloudExportParentId('root'); setExportParentId('root'); })().catch((destinationError: unknown) => setError(getErrorMessage(destinationError))); }}>{t('Use My Drive root')}</Button>
+                  <div style={{ fontSize: '.85em' }}>{t('Destination permission will be checked before upload.')}</div>
+                </div>
+              )}
+              {uploading && (
+                <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
+                  <span>{t('Uploading new video to Google Drive')}</span>
+                  <progress aria-label={t('Upload progress')} max={uploadProgress.total || 1} value={uploadProgress.uploaded} />
+                  <span>{formatSize(String(uploadProgress.uploaded))} / {formatSize(String(uploadProgress.total))}</span>
+                  <Button onClick={() => mainApi.cancelGoogleDriveUpload().catch((cancelError: unknown) => setError(getErrorMessage(cancelError)))}>{t('Cancel upload')}</Button>
+                </div>
+              )}
+              {uploadNotice && <p role="status">{t('Upload finished')}: {uploadNotice}</p>}
               <div style={{ display: 'flex', gap: '.6em', flexWrap: 'wrap' }}>
                 <select
                   aria-label={t('Drive')}
-                  disabled={loading}
+                  disabled={loading || downloading || previewLoading || connecting || uploading}
                   value={selectedDriveId}
                   onChange={(event) => selectDrive(event.target.value)}
                   style={{ padding: '.55em', minWidth: '12em' }}
@@ -269,7 +494,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                     onChange={(event) => setQuery(event.target.value)}
                     style={{ flex: 1, minWidth: 0, padding: '.55em' }}
                   />
-                  <Button type="submit" disabled={loading}>{t('Search')}</Button>
+                  <Button type="submit" disabled={loading || downloading || previewLoading || connecting || uploading}>{t('Search')}</Button>
                 </form>
               </div>
 
@@ -288,10 +513,20 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                 ))}
               </div>
 
+              <label htmlFor="cloud-videos-only"><input id="cloud-videos-only" type="checkbox" checked={videosOnly} onChange={(event) => setVideosOnly(event.target.checked)} /> {t('Videos only (keep folders)')}</label>
+              {downloading && (
+                <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
+                  <span>{t('Downloading video to local cache. Please keep this window open.')}</span>
+                  <progress aria-label={t('Download progress')} max={downloadProgress.total || 1} value={downloadProgress.received} style={{ width: '100%' }} />
+                  <span>{downloadProgress.total > 0 ? `${((downloadProgress.received / downloadProgress.total) * 100).toFixed(1)}% · ${formatSize(String(downloadProgress.received))} / ${formatSize(String(downloadProgress.total))}` : t('Loading…')}</span>
+                  {downloadSpeed > 0 && <span>{formatSize(String(downloadSpeed))}/s · {t('Estimated time remaining')}: {formatDuration(String(remainingSeconds * 1000))}</span>}
+                  <Button disabled={cancelling} onClick={() => { setCancelling(true); mainApi.cancelGoogleDriveDownload().catch((cancelError: unknown) => { setError(getErrorMessage(cancelError)); setCancelling(false); }); }}>{t('Cancel download')}</Button>
+                </div>
+              )}
               <div style={{ minHeight: '15em', maxHeight: '38vh', overflow: 'auto', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
                 {loading && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('Loading…')}</div>}
                 {!loading && files.length === 0 && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('This folder is empty.')}</div>}
-                {files.map((file) => {
+                {files.filter((file) => !videosOnly || file.mimeType.startsWith('video/') || file.mimeType === 'application/vnd.google-apps.folder').map((file) => {
                   const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
                   const isSelected = selectedFile?.id === file.id;
                   let FileIcon = FaFile;
@@ -301,8 +536,8 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                     <button
                       key={file.id}
                       type="button"
-                      disabled={loading}
-                      onClick={() => (isFolder ? openFolder(file) : setSelectedFile(file))}
+                      disabled={loading || downloading || previewLoading || connecting || uploading}
+                      onClick={() => { stopPreview(); if (isFolder) openFolder(file); else setSelectedFile(file); }}
                       style={{
                         display: 'flex',
                         width: '100%',
@@ -326,18 +561,27 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '.5em' }}>
-                {nextPageToken && <Button disabled={loading} onClick={loadMore}>{t('Load more')}</Button>}
+                {nextPageToken && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={loadMore}>{t('Load more')}</Button>}
                 <span style={{ flex: 1 }} />
                 {selectedFile && (
                   <>
                     <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
-                    {selectedFile.webViewLink && (
-                      <Button onClick={() => mainApi.openExternal(selectedFile.webViewLink!)}>{t('Open in Drive')}</Button>
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
+                    {/^[a-zA-Z0-9_-]{1,1024}$/.test(selectedFile.id) && (
+                      <Button onClick={() => mainApi.openExternal(`https://drive.google.com/open?id=${encodeURIComponent(selectedFile.id)}`)}>{t('Open in Drive')}</Button>
                     )}
                   </>
                 )}
               </div>
 
+              {previewUrl && (
+                <div>
+                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                  <video src={previewUrl} controls preload="metadata" style={{ width: '100%', maxHeight: '32vh' }} onError={() => setError(t('Preview unavailable. Download the video to edit it instead.'))} />
+                  <Button onClick={stopPreview}>{t('Close preview')}</Button>
+                </div>
+              )}
               {selectedFile && (
                 <div style={{ padding: '.8em', background: 'var(--gray-a2)', borderRadius: 6, fontSize: '.9em', overflowWrap: 'anywhere' }}>
                   <strong>{selectedFile.name}</strong>
@@ -346,7 +590,7 @@ function GoogleDriveBrowser({ open, onOpenChange }: {
                   {formatDuration(selectedFile.videoMediaMetadata?.durationMillis) && <div>{t('Duration')}: {formatDuration(selectedFile.videoMediaMetadata?.durationMillis)}</div>}
                   {selectedFile.modifiedTime && <div>{t('Modified')}: {new Date(selectedFile.modifiedTime).toLocaleString()}</div>}
                   <div style={{ marginTop: '.5em', color: 'var(--gray-11)' }}>
-                    {t('Cloud file selection is available now. Managed local caching and editing will be added in P3.')}
+                    {t('Videos are downloaded automatically into a bounded local cache before editing. Source files on Google Drive remain unchanged.')}
                   </div>
                 </div>
               )}

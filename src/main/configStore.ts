@@ -175,6 +175,11 @@ const defaults: Config = {
   reducedMotion: 'user',
   ffmpegHwaccel: 'none',
   googleDriveClientId: undefined,
+  cloudOfferExportUpload: false,
+  cloudExportParentId: 'root',
+  cloudCacheLimitGiB: 10,
+  cloudCacheAutoTrim: false,
+  cloudCacheClearOnLaunch: false,
 };
 
 const configFileName = 'config.json'; // note: this is also hard-coded inside electron-store
