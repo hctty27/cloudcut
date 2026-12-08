@@ -15,6 +15,20 @@ function cacheSourceIdentity({ fileId, md5, size, name }: { fileId?: string | un
   return { fileName, prefix: `media-v3-${key}-${nameHash}-` };
 }
 
+async function hasCacheCandidate(root: string, directories: string[], fileName: string, size: number) {
+  for (const directory of directories) {
+    try {
+      const dirInfo = await lstat(join(root, directory));
+      if (!dirInfo.isDirectory() || dirInfo.isSymbolicLink()) continue;
+      const source = await lstat(join(root, directory, fileName));
+      if (source.isFile() && !source.isSymbolicLink() && source.size === size) return true;
+    } catch {
+      // A disappeared candidate is not reusable.
+    }
+  }
+  return false;
+}
+
 // A metadata-only hint. Actual reuse always rechecks the complete content hash.
 export async function getCacheCandidateIds(root: string, files: { id: string, name: string, mimeType: string, size?: string | undefined, md5Checksum?: string | undefined }[]) {
   const matches = new Set<string>();
@@ -35,18 +49,8 @@ export async function getCacheCandidateIds(root: string, files: { id: string, na
       const size = Number(file.size);
       if (!file.mimeType.startsWith('video/') || !file.md5Checksum || !/^[a-f0-9]{32}$/i.test(file.md5Checksum) || !Number.isSafeInteger(size) || size <= 0) continue;
       const { fileName, prefix } = cacheSourceIdentity({ fileId: file.id, md5: file.md5Checksum, size, name: file.name });
-      for (const directory of directories.get(prefix) ?? []) {
-        try {
-          const dirInfo = await lstat(join(root, directory));
-          if (!dirInfo.isDirectory() || dirInfo.isSymbolicLink()) continue;
-          const source = await lstat(join(root, directory, fileName));
-          if (!source.isFile() || source.isSymbolicLink() || source.size !== size) continue;
-          matches.add(file.id);
-          break;
-        } catch {
-          // A disappeared candidate is not reusable.
-        }
-      }
+      const candidateDirectories = directories.get(prefix) ?? [];
+      if (await hasCacheCandidate(root, candidateDirectories, fileName, size)) matches.add(file.id);
     }
   } catch {
     // Cache hints must never block browsing (e.g. missing or unreadable cache).
