@@ -42,6 +42,9 @@ jobs:
       - run: yarn pack-win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Smoke test Windows installer and portable
+        shell: pwsh
+        run: ./script/smokeWindowsPackage.ps1
       - name: Generate licenses and verify assets
         shell: pwsh
         run: |

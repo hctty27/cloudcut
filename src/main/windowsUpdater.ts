@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { execa } from 'execa';
 import electronUpdater from 'electron-updater';
 import { t } from 'i18next';
-import semver from 'semver';
+import { isMatchingSigner, newerStableVersion } from './updatePolicy.js';
 
 import { hasDisabledNetworking } from './networking.js';
 import logger from './logger.js';
@@ -41,11 +41,11 @@ export async function offerWindowsUpdate(version: string, canRestart: () => bool
     updater.disableWebInstaller = true;
     updater.on('error', (error) => logger.warn('Windows updater error', error.message));
     updater.verifyUpdateCodeSignature = async (_publisher, path) => (
-      await signerThumbprint(path).catch(() => undefined) === signer ? null : 'Update certificate does not match the installed application.'
+      isMatchingSigner(signer, await signerThumbprint(path).catch(() => undefined)) ? null : 'Update certificate does not match the installed application.'
     );
 
     const checked = await updater.checkForUpdates();
-    if (!checked || !semver.valid(checked.updateInfo.version) || checked.updateInfo.version !== version || !semver.gt(version, app.getVersion()) || semver.prerelease(version)) return false;
+    if (!checked || newerStableVersion(app.getVersion(), checked.updateInfo.version) !== version) return false;
     const choice = await dialog.showMessageBox({
       type: 'question',
       buttons: [t('Download {{version}}', { version }), t('Cancel')],
@@ -56,7 +56,7 @@ export async function offerWindowsUpdate(version: string, canRestart: () => bool
     });
     if (choice.response !== 0 || hasDisabledNetworking()) return true;
     const [installer] = await updater.downloadUpdate();
-    if (!installer || await signerThumbprint(installer) !== signer) throw new Error('Update signature verification failed.');
+    if (!installer || !isMatchingSigner(signer, await signerThumbprint(installer))) throw new Error('Update signature verification failed.');
     const install = await dialog.showMessageBox({
       type: 'question',
       buttons: [t('Install update and restart'), t('Cancel')],
@@ -66,9 +66,9 @@ export async function offerWindowsUpdate(version: string, canRestart: () => bool
       detail: t('Save your current project and finish any running tasks before restarting.'),
     });
     if (install.response !== 0 || hasDisabledNetworking()) return true;
-    if (await signerThumbprint(installer) !== signer) throw new Error('Update signature verification failed.');
+    if (!isMatchingSigner(signer, await signerThumbprint(installer))) throw new Error('Update signature verification failed.');
     if (!canRestart()) {
-      await dialog.showMessageBox({ type: 'warning', message: t('Finish cloud transfers before installing the update.') });
+      await dialog.showMessageBox({ type: 'warning', message: t('Close the current project and finish cloud transfers before installing the update.') });
       return true;
     }
     updater.quitAndInstall(false, true);

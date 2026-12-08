@@ -1,6 +1,6 @@
 // eslint-disable-next-line import-js/no-extraneous-dependencies
 import electron from 'electron';
-import semver from 'semver';
+import { newerStableVersion } from './updatePolicy.js';
 
 import { appLinkTargets } from '../common/websiteUrls.js';
 import logger from './logger.js';
@@ -26,8 +26,8 @@ export async function checkNewVersion() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const { tag_name: tagName } = await response.json() as { tag_name: string };
 
-    const newestVersion = typeof tagName === 'string' ? semver.valid(tagName) : null;
-    if (!newestVersion || semver.prerelease(newestVersion)) return undefined;
+    const newestVersion = newerStableVersion(app.getVersion(), tagName);
+    if (!newestVersion) return undefined;
 
     const currentVersion = app.getVersion();
     // const currentVersion = '3.17.2';
@@ -35,8 +35,7 @@ export async function checkNewVersion() {
     logger.info('Current version', currentVersion);
     logger.info('Newest version', newestVersion);
 
-    if (semver.lt(currentVersion, newestVersion)) return newestVersion;
-    return undefined;
+    return newestVersion;
   } catch (err) {
     logger.error('Failed to check github version', err instanceof Error ? err.message : String(err));
     return undefined;

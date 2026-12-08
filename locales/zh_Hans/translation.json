@@ -1218,5 +1218,6 @@
   "Save your current project and finish any running tasks before restarting.": "重启前请保存当前工程并结束正在运行的任务。",
   "CloudCut update failed": "CloudCut 更新失败",
   "No automatic installation was performed. You can download the release manually.": "未执行自动安装。你可以手动下载发布版本。",
-  "Finish cloud transfers before installing the update.": "请先结束云盘传输任务，再安装更新。"
+  "Finish cloud transfers before installing the update.": "请先结束云盘传输任务，再安装更新。",
+  "Close the current project and finish cloud transfers before installing the update.": "请先关闭当前工程并结束云盘传输，再安装更新。"
 }

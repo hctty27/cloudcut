@@ -232,7 +232,7 @@ function createWindow() {
     assert.ok(mainWindow);
     const choice = electron.dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
-      buttons: ['Yes', 'No'],
+      buttons: [i18n.t('Yes'), i18n.t('No')],
       title: i18n.t('Confirm quit'),
       message: i18n.t('Are you sure you want to quit?'),
     });
@@ -274,7 +274,7 @@ function updateMenu() {
     isStoreBuild,
     openExternal,
     onDownloadUpdate: async (version) => {
-      if (!(await offerWindowsUpdate(version, () => !googleDriveService.getUploadProgress().active && !googleDriveService.getDownloadProgress().active))) await openExternal(getReleaseUrl(version));
+      if (!(await offerWindowsUpdate(version, () => !askBeforeClose && !googleDriveService.getUploadProgress().active && !googleDriveService.getDownloadProgress().active))) await openExternal(getReleaseUrl(version));
     },
   });
 }
@@ -398,6 +398,7 @@ async function init() {
     ipcMain.on('renderer-ready', (event) => {
       if (!isMainRenderer(event)) return;
       rendererReady = true;
+      logger.info('CloudCut renderer ready');
       if (filesToOpen.length > 0) openFiles(filesToOpen);
     });
 
