@@ -58,7 +58,7 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, pa
     };
     const send = (url: string, init: RequestInit) => {
       signal.throwIfAborted();
-      return request(url, { ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
+      return request(url, { ...init, redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
     };
     await onPrepared?.({ size, mtimeMs: initial.mtimeMs, md5 });
     let session: string;
@@ -121,6 +121,7 @@ export default async function uploadDriveFile({ path, name, mimeType, fileId, pa
       await response.body?.cancel();
       if (response.status === 404 && resume && reconcileExpired) return validateResult(await reconcileExpired(), true);
       if (response.status === 308) {
+        if (response.headers.has('location')) throw new Error('Unexpected upload redirect.');
         const next = getCommittedBytes(response.headers.get('range'), size);
         if (next < committed || (!probing && next > sentUntil) || next >= size) throw new Error('Unexpected upload acknowledgment.');
         if (next === committed) {

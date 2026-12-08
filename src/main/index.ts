@@ -188,6 +188,10 @@ function createWindow() {
 
   if (savedBounds.isMaximized) mainWindow.maximize();
 
+  // The inherited renderer has Node access; never navigate it to remote content.
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
   remote.enable(mainWindow.webContents);
 
   attachContextMenu(mainWindow);
@@ -242,7 +246,9 @@ async function openExternal(url: string) {
     logger.warn('openExternal blocked because networking is disabled', url);
     return;
   }
-  await shell.openExternal(url);
+  const target = new URL(url);
+  if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) throw new Error('Unsupported external URL.');
+  await shell.openExternal(target.href);
 }
 
 function updateMenu() {
@@ -557,7 +563,9 @@ app.addListener('remote-require', (event: { returnValue: RemoteApiLegacy }, _web
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-ipcMain.handle('__electron_rpc__', async (_event, method: keyof RemoteApi, args: any[]) => {
+ipcMain.handle('__electron_rpc__', async (event, method: keyof RemoteApi, args: any[]) => {
+  assert.ok(mainWindow && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame, 'Untrusted RPC sender');
+  assert.ok(Object.hasOwn(remoteApi, method) && Array.isArray(args), 'Invalid RPC request');
   const fn = remoteApi[method];
   assert.ok(fn, `Unknown API method: ${method}`);
   // @ts-expect-error don't know how to type

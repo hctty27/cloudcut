@@ -12,3 +12,5 @@
 - No server changes or deployment.
 
 - Export-follow-up uploads report per-file progress in the editor and can be cancelled using the existing Abort button. The browser can save the currently browsed folder ID as the export destination; its access is verified before each upload, and the destination and account are still confirmed. Linux basic_text secure-storage fallback is rejected for OAuth tokens and upload recovery. These changes require real desktop acceptance testing.
+
+- Final review: actual Node fetch rejects HTTP 308 with redirect:error, so upload transport now uses manual redirect handling and rejects 308 responses containing Location. A real local HTTP regression test covers the range acknowledgement. Main window navigation and popups are denied, RPC requires the main renderer frame and own API method, and Drive external links use a fixed HTTPS origin. Upstream Node integration and disabled context isolation remain a security limitation requiring separate migration before public release. Windows isolated-profile offline startup smoke passed; real Drive playback, editing, authorization, upload and restart recovery still require acceptance.

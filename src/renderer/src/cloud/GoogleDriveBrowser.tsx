@@ -566,8 +566,8 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                     <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
                     {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
                     {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
-                    {selectedFile.webViewLink && (
-                      <Button onClick={() => mainApi.openExternal(selectedFile.webViewLink!)}>{t('Open in Drive')}</Button>
+                    {/^[a-zA-Z0-9_-]{1,1024}$/.test(selectedFile.id) && (
+                      <Button onClick={() => mainApi.openExternal(`https://drive.google.com/open?id=${encodeURIComponent(selectedFile.id)}`)}>{t('Open in Drive')}</Button>
                     )}
                   </>
                 )}

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 import uploadDriveFile from './driveUpload.js';
@@ -128,6 +129,39 @@ describe('resumable Drive upload', () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(request.mock.calls[0]?.[0]).toBe(DRIVE_UPLOAD_ENDPOINT);
     expect(onPrepared).toHaveBeenCalledWith({ size: 6, mtimeMs: info.mtimeMs, md5: existing.md5Checksum });
+  });
+
+  it('accepts a real HTTP 308 acknowledgment without following redirects', async () => {
+    const source = await input();
+    let calls = 0;
+    const server = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        calls += 1;
+        if (calls === 1) res.writeHead(200, { Location: session }).end();
+        else if (calls === 2) res.writeHead(308, { Range: 'bytes=0-2' }).end();
+        else res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+      });
+    });
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('No test server address.');
+      const request = async (_url: string, init: RequestInit) => fetch(`http://127.0.0.1:${address.port}`, init);
+      await expect(uploadDriveFile({ ...source, request })).resolves.toStrictEqual(result);
+      expect(calls).toBe(3);
+    } finally {
+      await new Promise<void>((resolve) => { server.close(() => resolve()); });
+    }
+  });
+
+  it('rejects a 308 containing an external redirect location', async () => {
+    const source = await input();
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(null, { headers: { Location: session } }))
+      .mockResolvedValueOnce(new Response(null, { status: 308, headers: { Location: 'https://example.com/', Range: 'bytes=0-2' } }));
+    await expect(uploadDriveFile({ ...source, request })).rejects.toThrow(/Unexpected upload redirect/);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('stops when a session expires instead of creating a duplicate', async () => {
