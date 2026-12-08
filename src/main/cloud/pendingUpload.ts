@@ -40,7 +40,7 @@ export async function readPendingUpload(): Promise<PendingUpload | undefined> {
     if (missing(error)) return undefined;
     throw error;
   }
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Secure upload storage unavailable.');
+  if (!(await safeStorage.isAsyncEncryptionAvailable()) || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) throw new Error('Secure upload storage unavailable.');
   const decrypted = await safeStorage.decryptStringAsync(data);
   const pending = pendingSchema.parse(JSON.parse(decrypted.result) as unknown);
   validateUploadSession(pending.session);
@@ -48,7 +48,7 @@ export async function readPendingUpload(): Promise<PendingUpload | undefined> {
 }
 
 export async function savePendingUpload(value: PendingUpload) {
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Secure upload storage unavailable.');
+  if (!(await safeStorage.isAsyncEncryptionAvailable()) || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) throw new Error('Secure upload storage unavailable.');
   validateUploadSession(value.session);
   const path = pendingPath();
   const temporary = `${path}.tmp-${randomBytes(8).toString('hex')}`;

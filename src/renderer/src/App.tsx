@@ -1216,10 +1216,28 @@ function App() {
       const [revealPath] = exportedPaths;
       invariant(revealPath != null);
       // Cloud upload is an optional follow-up; a failure must not invalidate the local export.
+      const cloudAbort = new AbortController();
+      let polling = true;
+      const cancelCloud = () => { mainApi.cancelCloudExportUpload().catch(() => undefined); };
+      cloudAbort.signal.addEventListener('abort', cancelCloud, { once: true });
+      const timer = window.setInterval(() => {
+        (async () => {
+          const state = await mainApi.getCloudExportUploadProgress();
+          if (!polling || !state.active) return;
+          setWorking({ text: t('Uploading new video to Google Drive'), abortController: cloudAbort });
+          setProgress(state.total > 0 ? state.uploaded / state.total : undefined);
+          if (cloudAbort.signal.aborted) cancelCloud();
+        })().catch(() => undefined);
+      }, 300);
       try {
         await mainApi.offerGoogleDriveExportUpload({ sourcePath: filePath, paths: exportedPaths });
       } catch {
-        errorToast(t('Cloud upload failed. Your local export is safe.'));
+        if (!cloudAbort.signal.aborted) errorToast(t('Cloud upload failed. Your local export is safe.'));
+      } finally {
+        polling = false;
+        window.clearInterval(timer);
+        cloudAbort.signal.removeEventListener('abort', cancelCloud);
+        setProgress(undefined);
       }
       if (!hideAllNotifications) {
         showOsNotification(i18n.t('Export finished'));

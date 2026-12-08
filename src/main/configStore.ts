@@ -176,6 +176,7 @@ const defaults: Config = {
   ffmpegHwaccel: 'none',
   googleDriveClientId: undefined,
   cloudOfferExportUpload: false,
+  cloudExportParentId: 'root',
   cloudCacheLimitGiB: 10,
   cloudCacheAutoTrim: false,
   cloudCacheClearOnLaunch: false,

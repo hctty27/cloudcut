@@ -131,7 +131,7 @@ export default class GoogleDriveService {
   }
 
   private static async ensureSecureStorage() {
-    if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+    if (!(await safeStorage.isAsyncEncryptionAvailable()) || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {
       throw new Error('Secure token storage is unavailable on this device. CloudCut will not store Google credentials in plain text.');
     }
   }
@@ -148,11 +148,14 @@ export default class GoogleDriveService {
 
   private uploadProgress = { uploaded: 0, total: 0 };
 
-  private async uploadVideos(paths: string[], parentId: string) {
+  private exportUpload = false;
+
+  private async uploadVideos(paths: string[], parentId: string, exportFollowup = false) {
     if (this.uploadController || this.downloadController || this.connectionPromise) throw new Error('Finish the active cloud operation first.');
     if (configStore.get('allowMultipleInstances')) throw new Error('Disable multiple instances to use durable cloud uploads.');
     const controller = new AbortController();
     this.uploadController = controller;
+    this.exportUpload = exportFollowup;
     this.uploadProgress = { uploaded: 0, total: 0 };
     try {
       throwIfDisabledNetworking();
@@ -197,6 +200,7 @@ export default class GoogleDriveService {
       }
       return results;
     } finally {
+      this.exportUpload = false;
       this.uploadController = undefined;
     }
   }
@@ -330,6 +334,14 @@ export default class GoogleDriveService {
     return { ...this.uploadProgress, active: Boolean(this.uploadController) };
   }
 
+  getExportUploadProgress() {
+    return { ...this.uploadProgress, active: this.exportUpload };
+  }
+
+  cancelExportUpload() {
+    if (this.exportUpload) this.cancelUpload();
+  }
+
   cancelUpload() {
     this.uploadController?.abort();
   }
@@ -355,7 +367,7 @@ export default class GoogleDriveService {
       const info = await lstat(path);
       if (!info.isFile() || info.isSymbolicLink() || dirname(await realpath(path)) !== canonicalDirectory) throw new Error('Only managed cloud exports can be offered for upload.');
     }
-    await this.uploadVideos(paths, 'root');
+    await this.uploadVideos(paths, configStore.get('cloudExportParentId'), true);
   }
 
   async openPreview(value: unknown) {

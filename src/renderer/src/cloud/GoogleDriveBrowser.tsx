@@ -67,6 +67,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [uploading, setUploading] = useState(false);
   const [pendingUpload, setPendingUpload] = useState<Awaited<ReturnType<typeof mainApi.getPendingGoogleDriveUpload>>>();
   const [offerExportUpload, setOfferExportUpload] = useState(false);
+  const [exportParentId, setExportParentId] = useState('root');
   const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0, active: false });
   const [uploadNotice, setUploadNotice] = useState<string>();
   const [downloadProgress, setDownloadProgress] = useState({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
@@ -141,6 +142,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     try {
       const nextStatus = await mainApi.getGoogleDriveStatus();
       setOfferExportUpload(await mainApi.getCloudOfferExportUpload());
+      setExportParentId(await mainApi.getCloudExportParentId());
       setPendingUpload(await mainApi.getPendingGoogleDriveUpload());
       setError(undefined);
       setStatus(nextStatus);
@@ -441,8 +443,16 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                       const value = event.target.checked;
                       (async () => { await mainApi.setCloudOfferExportUpload(value); setOfferExportUpload(value); })().catch((preferenceError: unknown) => setError(getErrorMessage(preferenceError)));
                     }}
-                  /> {t('Offer upload to My Drive after cloud video export')}
+                  /> {t('Offer upload after cloud video export')}
                 </label>
+              )}
+              {status.canUpload && offerExportUpload && (
+                <div>
+                  <div>{t('Export upload destination')}: {exportParentId === 'root' ? t('My Drive') : exportParentId}</div>
+                  <Button disabled={loading || uploading || downloading || connecting || Boolean(selectedDriveId)} onClick={() => { (async () => { await mainApi.setCloudExportParentId(currentFolderId); setExportParentId(currentFolderId); })().catch((destinationError: unknown) => setError(getErrorMessage(destinationError))); }}>{t('Use current folder')}</Button>
+                  <Button disabled={uploading || connecting} onClick={() => { (async () => { await mainApi.setCloudExportParentId('root'); setExportParentId('root'); })().catch((destinationError: unknown) => setError(getErrorMessage(destinationError))); }}>{t('Use My Drive root')}</Button>
+                  <div style={{ fontSize: '.85em' }}>{t('Destination permission will be checked before upload.')}</div>
+                </div>
               )}
               {uploading && (
                 <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>

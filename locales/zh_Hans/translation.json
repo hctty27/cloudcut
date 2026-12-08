@@ -1195,5 +1195,10 @@
   "Cloud upload failed. Your local export is safe.": "云盘上传失败，本地剪辑结果已保留。",
   "Pending cloud upload": "未完成的云盘上传",
   "Resume upload": "继续上传",
-  "Forget pending upload": "清除本地上传记录"
+  "Forget pending upload": "清除本地上传记录",
+  "Offer upload after cloud video export": "云盘视频导出完成后提示上传",
+  "Export upload destination": "导出上传目标目录",
+  "Use current folder": "使用当前目录",
+  "Use My Drive root": "使用我的云端硬盘根目录",
+  "Destination permission will be checked before upload.": "上传前将检查目标目录权限。"
 }
