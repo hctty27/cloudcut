@@ -11,7 +11,7 @@ P3 remains a separate PR until the actual Google Drive streaming playback/seek a
 - Build on Windows x64: `yarn install --immutable`, `yarn download-ffmpeg-win32-x64`, `yarn check`, `yarn pack-win`.
 - NSIS installer: CloudCut-Setup-VERSION-x64.exe, per-user by default, installation directory selectable; uninstall preserves app data.
 - Portable executable: CloudCut-Portable-VERSION-x64.exe. No installation required; configuration and credentials remain in the OS profile, not the portable executable. Portable updates are manual.
-- Windows packaging workflow creates test artifacts and SHA256SUMS only. It has read-only repository permission. No published release or tag is created by the workflow.
+- Windows packaging builds test artifacts with update metadata, blockmap, licenses and SHA256SUMS. The build job has read-only repository permission. A separate manual draft job requires an existing stable-version tag pointing to the exact master commit and matching package version. It creates a draft only, never a public release or tag. No draft has been created yet.
 - Verify the FFmpeg/FFprobe binaries via afterPack, run offline launch and a local export smoke test. Test installation, removal, portable launch, and Windows Defender/SmartScreen behavior. Never test against an existing working profile without consent.
 
 ## Updates
@@ -23,11 +23,11 @@ NSIS update integration pins electron-updater 6.8.12, uses the public hctty27/cl
 ## Security and public-release gate
 
 - Main-frame sender checks now cover legacy IPC events and file reveal/trash handlers as well as the RPC bridge. This does not prevent a compromised main renderer from abusing its inherited privileges.
-- Inventory renderer Node/Electron imports and @electron/remote dependencies. Migrate synchronous filesystem/process operations to typed IPC gradually.
-- Enable contextIsolation, disable nodeIntegration and remote, use sandboxed preload with explicitly exposed methods. Validate sender, argument schema, origin, and permissions; maintain the no-navigation restrictions.
-- Validate CSP against media/blob/custom protocol playback and local media editing. Run full tests after each migration; do not merely flip flags.
+- Decision (2026-12-08): full Electron isolation and removal of @electron/remote are deferred to preserve upstream compatibility. The inherited renderer retains Node integration and is not sandboxed. A compromised renderer can access local resources; do not claim full isolation. Maintain sender validation, navigation restrictions, permission checks, credential protection and packaged Electron fuses. Reassess residual risk before public distribution.
+- Treat CSP and renderer migrations as separate compatibility-tested changes, not v1.0.0 prerequisites.
 - Keep OAuth and resumable upload credentials in OS-protected storage. Do not package personal OAuth credentials or configuration.
 - Before distribution, confirm Google OAuth restricted-scope verification requirements, privacy policy, and GPL/FFmpeg source obligations. Secure-store behavior and real playback still require acceptance.
 - Publish only after code/signing/update/acceptance gates, release notes approval and version/tag verification. Prepare a GitHub draft release, verify installer, portable, checksums, licenses and update metadata; then publish separately after approval.
 
 The target is v1.0.0; the package version remains 0.1.0 for now. No server deployment, release, or tag in this change.
+\nThe CloudCut privacy policy has been rewritten to document optional Drive access, uploads and local data; private contact channel, deployment and OAuth verification still require review. A release verifier checks asset existence and the installer SHA512 in latest.yml. FFmpeg corresponding-source obligations must still be checked before distribution.\n
