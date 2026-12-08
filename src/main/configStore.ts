@@ -8,7 +8,6 @@ import { copyFile } from 'node:fs/promises';
 import type { KeyBinding, Config } from '../common/types.js';
 import logger from './logger.js';
 import { isWindows, pathExists } from './util.js';
-import { fallbackLng } from './i18nCommon.js';
 
 const { app } = electron;
 
@@ -117,7 +116,7 @@ const defaults: Config = {
   autoSaveProjectFile: true,
   wheelSensitivity: 0.2,
   waveformHeight: 40,
-  language: fallbackLng,
+  language: 'zh-CN',
   ffmpegExperimental: false,
   preserveChapters: true,
   preserveMetadata: 'default',

@@ -1,0 +1,103 @@
+name: CloudCut Windows package
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'locales/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'script/**'
+      - '.github/workflows/cloudcut-windows.yml'
+  workflow_dispatch:
+    inputs:
+      draft_version:
+        description: 'Optional: stable version of an existing tag on master HEAD (creates draft only)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'hctty27/cloudcut'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - run: corepack enable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn tsc
+      - run: yarn lint
+      - run: yarn test run
+      - run: yarn check-licenses
+      - run: yarn download-ffmpeg-win32-x64
+      - run: yarn pack-win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Smoke test Windows installer and portable
+        shell: pwsh
+        run: ./script/smokeWindowsPackage.ps1
+      - name: Generate licenses and verify assets
+        shell: pwsh
+        run: |
+          yarn generate-licenses
+          if ($LASTEXITCODE -ne 0) { throw 'License generation failed' }
+          Copy-Item LICENSE,licenses.txt -Destination dist
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          ./script/verifyWindowsRelease.ps1 -Version $version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CloudCut-Windows-x64-test
+          path: |
+            dist/CloudCut-*-x64.exe
+            dist/CloudCut-Setup-*-x64.exe.blockmap
+            dist/latest.yml
+            dist/LICENSE
+            dist/licenses.txt
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+  draft:
+    needs: package
+    if: github.repository == 'hctty27/cloudcut' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.draft_version != ''
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: CloudCut-Windows-x64-test
+          path: release-assets
+      - name: Verify tag and release assets
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.draft_version }}
+        run: |
+          $version = $env:RELEASE_VERSION
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid stable version' }
+          if ((Get-Content package.json -Raw | ConvertFrom-Json).version -ne $version) { throw 'Package version mismatch' }
+          $tag = "v$version"
+          $sha = git rev-list -n 1 "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0 -or $sha -ne $env:GITHUB_SHA) { throw 'Tag must already exist on this exact master commit' }
+          ./script/verifyWindowsRelease.ps1 -Dist release-assets -Version $version
+      - name: Create draft only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.draft_version }}
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          $assets = @(Get-ChildItem release-assets -File | ForEach-Object FullName)
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "CloudCut $tag" --notes "Unsigned Windows release candidate. Not approved for public distribution. Review security, licensing, privacy, signing and acceptance gates before publishing." @assets
+          if ($LASTEXITCODE -ne 0) { throw 'Draft creation failed; existing releases are not modified' }

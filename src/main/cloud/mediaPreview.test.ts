@@ -27,6 +27,25 @@ describe('cloud preview', () => {
     expect(fetchMedia).not.toHaveBeenCalled();
   });
 
+  it('does not return a delayed response after the preview is closed or replaced', async () => {
+    const preview = new MediaPreview();
+    const url = preview.open('file-id', 'video/mp4');
+    const response = await preview.handle(new Request(url), async () => {
+      preview.open('another-id', 'video/mp4');
+      return new Response('abc', { status: 206, headers: { 'Content-Range': 'bytes 0-2/3' } });
+    });
+    expect(response.status).toBe(404);
+    await expect(response.text()).resolves.toBe('');
+  });
+
+  it('preserves unsatisfiable seek responses', async () => {
+    const preview = new MediaPreview();
+    const url = preview.open('file-id', 'video/mp4');
+    const response = await preview.handle(new Request(url, { headers: { Range: 'bytes=100-' } }), async () => new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */10' } }));
+    expect(response.status).toBe(416);
+    expect(response.headers.get('content-range')).toBe('bytes */10');
+  });
+
   it('refuses a full response when upstream ignores Range', async () => {
     const preview = new MediaPreview();
     const url = preview.open('file-id', 'video/mp4');

@@ -1,42 +1,31 @@
-LosslessCut edits your files on your own computer. Your files are never uploaded anywhere, and LosslessCut has no user accounts, ads or tracking.
+# CloudCut privacy policy
 
-## Stored on your computer
+CloudCut is a desktop media editor derived from LosslessCut. Local editing runs on your computer. Cloud features are optional and require your authorization. CloudCut is maintained at [hctty27/cloudcut](https://github.com/hctty27/cloudcut).
 
-Your settings, project files (`.llc`, saved next to your media files) and log files. None of this is sent anywhere.
+## Google Drive
 
-## What the app sends over the internet
+When you connect Google Drive, CloudCut requests access through Google's OAuth consent screen. It uses the account identity, file and folder metadata, and video contents to browse, preview, download, cache, and edit the files you choose. If you separately enable upload permission, CloudCut uses that access to create new video files in a destination you confirm. It does not intentionally overwrite or delete existing Drive files as part of this workflow.
 
-The versions from the Mac App Store and Microsoft Store don't check for news or updates. In the other versions (downloaded from GitHub or the Snap Store):
+OAuth credentials and resumable upload session records are stored locally using Electron safeStorage backed by the operating system. The app uses the Google Drive API directly; the current desktop implementation does not relay your Drive files or credentials through a CloudCut-operated server. Local caches, exports and upload history remain on your computer until you remove them. Clearing a local upload queue does not delete cloud files.
 
-**News and updates:** when it starts, the app checks for news and for a newer version. As when you visit any website, this sends your IP address and the app version. We keep a record of these requests only as long as needed for anonymous statistics, such as how many people use each version, and never share or sell it. The update check is answered by GitHub, and [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies.
+Disconnecting Drive removes the app's locally stored authorization credentials. You can also revoke access in your [Google Account connections](https://myaccount.google.com/connections). Revoking access does not automatically remove local copies or exported videos.
 
-You can turn off the update check in Settings, or both by starting LosslessCut with `--disable-networking`.
+CloudCut's use and transfer of information received from Google APIs to any other app will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. CloudCut uses Drive data to provide the file operations you request, not for advertising, sale of user data, or training generalized AI models.
 
-In all versions:
+## Local data
 
-- **GPS map:** if you open the GPS map of a file, map images are loaded from OpenStreetMap, which sees your IP address and the area shown.
-- **Spell checking:** on Windows and Linux, the spell checker in text fields may download its dictionaries from Google, which sees your IP address.
+CloudCut stores settings, editing projects, diagnostic logs, media cache, exports and transfer records locally. Cached videos and completed exports are ordinary media files, not encrypted vaults. Protect your Windows account and storage appropriately. Use the application's cache controls and operating system file management to remove unwanted local data. Review logs before sharing them in a support request.
 
-To protect users from counterfeit copies, the store versions check whether they are genuine. Genuine copies send no information for this.
+## Network requests
 
-Links you click, like help pages, open in your browser and are covered by those websites' own policies.
+Google handles authentication and Drive requests under its [privacy policy](https://policies.google.com/privacy). GitHub handles update checks, release downloads and repository visits under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). You may disable update checks in Settings. The inherited `--disable-networking` option disables supported application networking; it is not a system firewall.
 
-LosslessCut is built on Electron (which includes Chromium), and that may also make requests of its own that we don't control, like the spell checker above. We list the ones we know of, and update this page when we learn of others.
+Inherited optional map functionality may request map tiles from OpenStreetMap. Electron and Chromium may make their own network requests, for example for spell-check dictionaries. External links open in your browser and are governed by the destination's policies.
 
-## App stores
+## Website and contact
 
-If you got LosslessCut from an app store, that store's privacy policy covers your purchase and any data the store collects.
+The project website and its hosting providers may process ordinary web request information. This policy does not assert that a not-yet-deployed website has specific logging or analytics settings.
 
-## This website
+For privacy questions or requests, use the project's [GitHub issues](https://github.com/hctty27/cloudcut/issues). Do not post credentials, private file names, or personal information in public issues. A dedicated private contact channel must be established before public distribution.
 
-losslesscut.app is hosted by Cloudflare, which processes standard request logs. The translation page shows status badges loaded from Weblate. The site itself sets no cookies and runs no analytics.
-
-## Your rights
-
-You can ask to see or delete log data about you. You can also complain to the Norwegian Data Protection Authority ([Datatilsynet](https://www.datatilsynet.no/en/)).
-
-## Contact
-
-LosslessCut is made by Mikael Finstad. For questions about this policy, email [losslesscut@mifi.no](mailto:losslesscut@mifi.no).
-
-*Last updated: 22 October 2026*
+Last updated: December 8, 2026.

@@ -24,6 +24,10 @@ export default class MediaPreview {
     try {
       const signal = AbortSignal.any([request.signal, active.controller.signal]);
       const upstream = await fetchMedia(active.id, range, signal);
+      if (signal.aborted || this.active !== active) {
+        await upstream.body?.cancel();
+        return new Response(null, { status: 404 });
+      }
       if (upstream.status !== 206 && upstream.status !== 416) {
         await upstream.body?.cancel();
         return new Response(null, { status: 502 });

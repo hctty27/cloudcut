@@ -35,6 +35,8 @@ import isDev from './isDev.js';
 import isStoreBuild from './isStoreBuild.js';
 import { getAboutPanelOptions } from './aboutPanel.js';
 import { checkNewVersion } from './updateChecker.js';
+import { offerWindowsUpdate } from './windowsUpdater.js';
+import { getReleaseUrl } from '../common/constants.js';
 import * as i18nCommon from './i18nCommon.js';
 import './i18n.js';
 import type { ApiActionRequest, Config } from '../common/types.js';
@@ -119,7 +121,12 @@ export type AppEvent = {
 
 const appEventEmitter = mitt<{ appEvent: AppEvent }>();
 
-ipcMain.on('appEvent', (_e, appEvent: AppEvent) => {
+function isMainRenderer(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) {
+  return mainWindow != null && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame;
+}
+
+ipcMain.on('appEvent', (event, appEvent: AppEvent) => {
+  if (!isMainRenderer(event)) return;
   appEventEmitter.emit('appEvent', appEvent);
 });
 
@@ -191,6 +198,12 @@ function createWindow() {
 
   // The inherited renderer has Node access; never navigate it to remote content.
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.webContents.on('will-redirect', (event) => event.preventDefault());
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  mainWindow.webContents.session.setPermissionRequestHandler((contents, permission, callback) => {
+    callback(contents === mainWindow?.webContents && ['fullscreen', 'clipboard-sanitized-write'].includes(permission));
+  });
+  mainWindow.webContents.session.setPermissionCheckHandler((contents, permission) => contents === mainWindow?.webContents && ['fullscreen', 'clipboard-sanitized-write'].includes(permission));
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   remote.enable(mainWindow.webContents);
@@ -219,7 +232,7 @@ function createWindow() {
     assert.ok(mainWindow);
     const choice = electron.dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
-      buttons: ['Yes', 'No'],
+      buttons: [i18n.t('Yes'), i18n.t('No')],
       title: i18n.t('Confirm quit'),
       message: i18n.t('Are you sure you want to quit?'),
     });
@@ -254,7 +267,16 @@ async function openExternal(url: string) {
 
 function updateMenu() {
   assert.ok(mainWindow);
-  menu({ app, mainWindow, newVersion, isStoreBuild, openExternal });
+  menu({
+    app,
+    mainWindow,
+    newVersion,
+    isStoreBuild,
+    openExternal,
+    onDownloadUpdate: async (version) => {
+      if (!(await offerWindowsUpdate(version, () => !askBeforeClose && !googleDriveService.getUploadProgress().active && !googleDriveService.getDownloadProgress().active))) await openExternal(getReleaseUrl(version));
+    },
+  });
 }
 
 async function changeLanguage(language: string | null) {
@@ -373,8 +395,10 @@ async function init() {
       }
     });
 
-    ipcMain.on('renderer-ready', () => {
+    ipcMain.on('renderer-ready', (event) => {
+      if (!isMainRenderer(event)) return;
       rendererReady = true;
+      logger.info('CloudCut renderer ready');
       if (filesToOpen.length > 0) openFiles(filesToOpen);
     });
 
@@ -385,13 +409,18 @@ async function init() {
       event.preventDefault(); // recommended in docs https://www.electronjs.org/docs/latest/api/app#event-open-file-macos
     });
 
-    ipcMain.on('setAskBeforeClose', (_e, val) => {
+    ipcMain.on('setAskBeforeClose', (event, val) => {
+      if (!isMainRenderer(event) || typeof val !== 'boolean') return;
       askBeforeClose = val;
     });
 
-    ipcMain.on('setLanguage', (_e, newLanguage) => changeLanguage(newLanguage));
+    ipcMain.on('setLanguage', (event, newLanguage) => {
+      if (!isMainRenderer(event) || (newLanguage !== null && typeof newLanguage !== 'string')) return;
+      changeLanguage(newLanguage);
+    });
 
-    ipcMain.handle('tryTrashItem', async (_e, path) => {
+    ipcMain.handle('tryTrashItem', async (event, path) => {
+      assert.ok(isMainRenderer(event) && typeof path === 'string', 'Invalid file operation');
       try {
         await stat(path);
       } catch (err) {
@@ -400,10 +429,18 @@ async function init() {
       await shell.trashItem(path);
     });
 
-    ipcMain.handle('showItemInFolder', (_e, path) => shell.showItemInFolder(path));
+    ipcMain.handle('showItemInFolder', (event, path) => {
+      assert.ok(isMainRenderer(event) && typeof path === 'string', 'Invalid file operation');
+      shell.showItemInFolder(path);
+    });
 
-    ipcMain.on('apiActionResponse', (_e, { id }) => {
+    ipcMain.on('apiActionResponse', (event, value: unknown) => {
+      if (!isMainRenderer(event)) return;
+      const result = z.object({ id: z.number().int() }).safeParse(value);
+      if (!result.success) return;
+      const { id } = result.data;
       apiActionRequests.get(id)?.();
+      apiActionRequests.delete(id);
     });
 
     logger.info('Waiting for app to become ready');
@@ -566,7 +603,7 @@ app.addListener('remote-require', (event: { returnValue: RemoteApiLegacy }, _web
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ipcMain.handle('__electron_rpc__', async (event, method: keyof RemoteApi, args: any[]) => {
-  assert.ok(mainWindow && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame, 'Untrusted RPC sender');
+  assert.ok(isMainRenderer(event), 'Untrusted RPC sender');
   assert.ok(Object.hasOwn(remoteApi, method) && Array.isArray(args), 'Invalid RPC request');
   const fn = remoteApi[method];
   assert.ok(fn, `Unknown API method: ${method}`);
