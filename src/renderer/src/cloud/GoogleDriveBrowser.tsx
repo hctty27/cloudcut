@@ -65,8 +65,9 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
   const [query, setQuery] = useState('');
   const [files, setFiles] = useState<GoogleDriveFile[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string>();
-  const [selectedFile, setSelectedFile] = useState<GoogleDriveFile>();
+  const [focusedFile, setSelectedFile] = useState<GoogleDriveFile>();
   const [selectedVideos, setSelectedVideos] = useState<GoogleDriveFile[]>([]);
+  const selectedFile = selectedVideos.length === 1 ? selectedVideos[0] : (focusedFile && !focusedFile.mimeType.startsWith('video/') ? focusedFile : undefined);
   const [includeSubfolders, setIncludeSubfolders] = useState(false);
   const [loading, setLoading] = useState(false);
   const [openingFolder, setOpeningFolder] = useState(false);
