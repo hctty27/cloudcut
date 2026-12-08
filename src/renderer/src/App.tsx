@@ -32,6 +32,7 @@ import { UserSettingsContext, SegColorsContext, AppContext } from './contexts';
 import NoFileLoaded from './NoFileLoaded';
 import GoogleDriveBrowser from './cloud/GoogleDriveBrowser';
 import CloudFolderPanel from './cloud/CloudFolderPanel';
+import type { CloudFolderNavigation } from './cloud/CloudFolderPanel';
 import type { GoogleDriveFile } from '../../common/cloud/googleDrive.js';
 import MediaSourcePlayer from './MediaSourcePlayer';
 import TopMenu from './TopMenu';
@@ -182,8 +183,11 @@ function App() {
   const [cloudFolder, setCloudFolder] = useState<{ name: string, files: GoogleDriveFile[] }>();
   const [cloudFolderBusy, setCloudFolderBusy] = useState(false);
   const [cloudFolderRevision, setCloudFolderRevision] = useState(0);
+  const [sourceView, setSourceView] = useState<'local' | 'cloud'>('local');
+  const cloudNavigationRef = useRef<CloudFolderNavigation>(null);
   const openCloudFolder = useCallback((folder: { name: string, files: GoogleDriveFile[] }) => {
     setCloudFolder(folder);
+    setSourceView('cloud');
     setCloudFolderRevision((previous) => previous + 1);
   }, []);
 
@@ -1673,7 +1677,23 @@ function App() {
     }
   }, [workingRef, filePath, setWorking, withErrorHandling, userOpenSingleFile]);
 
+  const cloudSourceActive = cloudFolder != null && (sourceView === 'cloud' || batchFiles.length === 0);
+
+  const closeActiveBatch = useCallback(async () => {
+    if (!cloudSourceActive) {
+      await closeBatch();
+      return;
+    }
+    if (cloudFolderBusy) return;
+    if (askBeforeClose && !(await confirmDialog({ focusConfirm: true, description: i18n.t('Are you sure you want to close the loaded batch of files?') }))) return;
+    setCloudFolder(undefined);
+  }, [askBeforeClose, closeBatch, cloudFolderBusy, cloudSourceActive, confirmDialog]);
+
   const batchFileJump = useCallback((direction: number, alsoOpen: boolean) => {
+    if (cloudSourceActive) {
+      cloudNavigationRef.current?.jump(direction, alsoOpen);
+      return;
+    }
     if (batchFiles.length === 0) return;
 
     let newSelectedBatchFiles: [string];
@@ -1690,13 +1710,17 @@ function App() {
 
     setSelectedBatchFiles(newSelectedBatchFiles);
     if (alsoOpen) batchOpenSingleFile(newSelectedBatchFiles[0]);
-  }, [batchFiles, batchOpenSingleFile, selectedBatchFiles]);
+  }, [batchFiles, batchOpenSingleFile, cloudSourceActive, selectedBatchFiles]);
 
   const batchOpenSelectedFile = useCallback(() => {
+    if (cloudSourceActive) {
+      cloudNavigationRef.current?.openSelected();
+      return;
+    }
     const [firstSelectedBatchFile] = selectedBatchFiles;
     if (firstSelectedBatchFile == null) return;
     batchOpenSingleFile(firstSelectedBatchFile);
-  }, [batchOpenSingleFile, selectedBatchFiles]);
+  }, [batchOpenSingleFile, cloudSourceActive, selectedBatchFiles]);
 
   const onBatchFileSelect = useCallback((path: string) => {
     if (selectedBatchFiles.includes(path)) batchOpenSingleFile(path);
@@ -1860,6 +1884,7 @@ function App() {
   }, [addStreamSourceFile, captureFormat, captureFrameFromFfmpeg, captureFrameQuality, customOutDir, filePath, getRelevantTime, showNotification, updateStreamParams, withErrorHandling]);
 
   const batchLoadPaths = useCallback((newPaths: string[], append?: boolean) => {
+    setSourceView('local');
     setBatchFiles((existingFiles) => {
       const mapPathsToFiles = (paths: string[]) => paths.map((path) => ({ path, name: basename(path) }));
       if (append) {
@@ -2165,7 +2190,7 @@ function App() {
       batchOpenPreviousFile: () => batchFileJump(-1, true),
       batchOpenNextFile: () => batchFileJump(1, true),
       batchOpenSelectedFile,
-      closeBatch,
+      closeBatch: closeActiveBatch,
       removeCurrentSegment: () => removeSegment(currentSegIndexSafe, true),
       removeCurrentCutpoint: () => removeSegment(currentSegIndexSafe),
       undo: () => cutSegmentsHistory.back(),
@@ -2252,7 +2277,7 @@ function App() {
     };
 
     return ret;
-  }, [togglePlaySelectedSegments, toggleLoopSelectedSegments, pause, timelineToggleComfortZoom, captureSnapshot, captureSnapshotAsCoverArt, captureSnapshotToClipboard, setCutStart, setCutEnd, cleanupFilesDialog, splitCurrentSegment, focusSegmentAtCursor, selectSegmentsAtCursor, increaseRotation, jumpCutStart, jumpCutEnd, jumpTimelineStart, jumpTimelineEnd, batchOpenSelectedFile, closeBatch, addSegment, duplicateCurrentSegment, toggleLastCommands, extractCurrentSegmentFramesAsImages, extractSelectedSegmentsFramesAsImages, reorderSegsByStartTime, invertAllSegments, fillSegmentsGaps, combineOverlappingSegments, combineSelectedSegments, createFixedDurationSegments, createNumSegments, createFixedByteSizedSegments, createRandomSegments, alignSegmentTimesToKeyframes, shuffleSegments, clearSegments, toggleSegmentsList, toggleStreamsSelector, extractAllStreams, convertFormatBatch, concatBatch, toggleCaptureFormat, toggleStripAudio, toggleStripVideo, toggleStripSubtitle, toggleStripThumbnail, toggleStripAll, toggleDarkMode, askStartTimeOffset, deselectAllSegments, selectAllSegments, selectOnlyCurrentSegment, editCurrentSegmentTags, toggleCurrentSegmentSelected, invertSelectedSegments, removeSelectedSegments, tryFixInvalidDuration, tryDecimate, shiftAllSegmentTimes, toggleMuted, copySegmentsToClipboard, handleShowStreamsSelectorClick, openFilesDialog, openDirDialog, toggleSettings, detectBlackScenes, detectSilentScenes, detectSceneChanges, readAllKeyframes, createSegmentsFromKeyframes, toggleWaveformMode, toggleShowThumbnails, toggleShowKeyframes, showIncludeExternalStreamsDialog, toggleFullscreenVideo, selectAllMarkers, selectSegmentsByLabel, selectSegmentsByExpr, labelSelectedSegments, mutateSegmentsByExpr, toggleKeyboardShortcuts, generateOverviewWaveform, checkFileOpened, cutSegments, seekRel, keyboardSeekAccFactor, togglePlay, play, userChangePlaybackRate, goToTimecode, keyboardNormalSeekSpeed, keyboardSeekSpeed2, keyboardSeekSpeed3, seekRelPercent, seekClosestKeyframe, shortStep, jumpSeg, zoomRel, batchFileJump, removeSegment, currentSegIndexSafe, cutSegmentsHistory, labelSegment, onExportPress, userHtml5ifyCurrentFile, toggleKeyframeCut, applyEnabledStreamsFilter, setPlaybackVolume, commandedTimeRef, closeFileWithConfirm, openSendReportDialogWithState]);
+  }, [togglePlaySelectedSegments, toggleLoopSelectedSegments, pause, timelineToggleComfortZoom, captureSnapshot, captureSnapshotAsCoverArt, captureSnapshotToClipboard, setCutStart, setCutEnd, cleanupFilesDialog, splitCurrentSegment, focusSegmentAtCursor, selectSegmentsAtCursor, increaseRotation, jumpCutStart, jumpCutEnd, jumpTimelineStart, jumpTimelineEnd, batchOpenSelectedFile, closeActiveBatch, addSegment, duplicateCurrentSegment, toggleLastCommands, extractCurrentSegmentFramesAsImages, extractSelectedSegmentsFramesAsImages, reorderSegsByStartTime, invertAllSegments, fillSegmentsGaps, combineOverlappingSegments, combineSelectedSegments, createFixedDurationSegments, createNumSegments, createFixedByteSizedSegments, createRandomSegments, alignSegmentTimesToKeyframes, shuffleSegments, clearSegments, toggleSegmentsList, toggleStreamsSelector, extractAllStreams, convertFormatBatch, concatBatch, toggleCaptureFormat, toggleStripAudio, toggleStripVideo, toggleStripSubtitle, toggleStripThumbnail, toggleStripAll, toggleDarkMode, askStartTimeOffset, deselectAllSegments, selectAllSegments, selectOnlyCurrentSegment, editCurrentSegmentTags, toggleCurrentSegmentSelected, invertSelectedSegments, removeSelectedSegments, tryFixInvalidDuration, tryDecimate, shiftAllSegmentTimes, toggleMuted, copySegmentsToClipboard, handleShowStreamsSelectorClick, openFilesDialog, openDirDialog, toggleSettings, detectBlackScenes, detectSilentScenes, detectSceneChanges, readAllKeyframes, createSegmentsFromKeyframes, toggleWaveformMode, toggleShowThumbnails, toggleShowKeyframes, showIncludeExternalStreamsDialog, toggleFullscreenVideo, selectAllMarkers, selectSegmentsByLabel, selectSegmentsByExpr, labelSelectedSegments, mutateSegmentsByExpr, toggleKeyboardShortcuts, generateOverviewWaveform, checkFileOpened, cutSegments, seekRel, keyboardSeekAccFactor, togglePlay, play, userChangePlaybackRate, goToTimecode, keyboardNormalSeekSpeed, keyboardSeekSpeed2, keyboardSeekSpeed3, seekRelPercent, seekClosestKeyframe, shortStep, jumpSeg, zoomRel, batchFileJump, removeSegment, currentSegIndexSafe, cutSegmentsHistory, labelSegment, onExportPress, userHtml5ifyCurrentFile, toggleKeyframeCut, applyEnabledStreamsFilter, setPlaybackVolume, commandedTimeRef, closeFileWithConfirm, openSendReportDialogWithState]);
 
   const getKeyboardAction = useCallback((action: MainKeyboardAction) => mainActions[action], [mainActions]);
 
@@ -2552,7 +2577,7 @@ function App() {
   }), [confirmDialog, handleError, keyboardLayoutMap, setWorking, showGenericDialog, updateKeyboardLayout, working]);
 
 
-  const showLeftBar = batchFiles.length > 0;
+  const showLeftBar = batchFiles.length > 0 || cloudFolder != null;
 
   function renderSubtitles() {
     if (!activeSubtitle) return null;
@@ -2594,24 +2619,38 @@ function App() {
                 />
 
                 <div style={{ flexGrow: 1, display: 'flex', overflowY: 'hidden' }}>
-                  {cloudFolder && <CloudFolderPanel key={cloudFolderRevision} folder={cloudFolder} currentPath={filePath} disabled={Boolean(working) || cloudDialog != null} onBusyChange={setCloudFolderBusy} onClose={() => setCloudFolder(undefined)} onOpenFile={batchOpenSingleFile} />}
-                  <AnimatePresence>
-                    {showLeftBar && (
-                      <BatchFilesList
-                        selectedBatchFiles={selectedBatchFiles}
-                        filePath={filePath}
-                        width={leftBarWidth}
-                        batchFiles={batchFiles}
-                        setBatchFiles={setBatchFiles}
-                        onBatchFileSelect={onBatchFileSelect}
-                        batchListRemoveFile={batchListRemoveFile}
-                        closeBatch={closeBatch}
-                        onMergeFilesClick={concatBatch}
-                        onBatchConvertToSupportedFormatClick={convertFormatBatch}
-                        onDrop={handleBatchFilesDrop}
-                      />
-                    )}
-                  </AnimatePresence>
+                  {showLeftBar && (
+                    <aside style={{ width: leftBarWidth, minWidth: 0, flexShrink: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', resize: 'horizontal', borderRight: '1px solid var(--gray-7)' }}>
+                      {cloudFolder && batchFiles.length > 0 && (
+                        <div style={{ display: 'flex', gap: '.4em', padding: '.4em' }}>
+                          <button type="button" aria-pressed={!cloudSourceActive} onClick={() => setSourceView('local')}>{t('Local media list')} ({batchFiles.length})</button>
+                          <button type="button" aria-pressed={cloudSourceActive} onClick={() => setSourceView('cloud')}>{t('Cloud media list')} ({cloudFolder.files.length})</button>
+                        </div>
+                      )}
+                      {cloudFolder && (
+                        <div style={{ display: cloudSourceActive ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'auto' }}>
+                          <CloudFolderPanel key={cloudFolderRevision} folder={cloudFolder} currentPath={filePath} disabled={Boolean(working) || cloudDialog != null || !cloudSourceActive} navigationRef={cloudNavigationRef} onBusyChange={setCloudFolderBusy} onClose={closeActiveBatch} onOpenFile={batchOpenSingleFile} />
+                        </div>
+                      )}
+                      {batchFiles.length > 0 && (
+                        <div style={{ display: cloudSourceActive ? 'none' : 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                          <BatchFilesList
+                            selectedBatchFiles={selectedBatchFiles}
+                            filePath={filePath}
+                            width={leftBarWidth}
+                            batchFiles={batchFiles}
+                            setBatchFiles={setBatchFiles}
+                            onBatchFileSelect={onBatchFileSelect}
+                            batchListRemoveFile={batchListRemoveFile}
+                            closeBatch={closeBatch}
+                            onMergeFilesClick={concatBatch}
+                            onBatchConvertToSupportedFormatClick={convertFormatBatch}
+                            onDrop={handleBatchFilesDrop}
+                          />
+                        </div>
+                      )}
+                    </aside>
+                  )}
 
                   {/* Middle part (also shown in fullscreen): */}
                   <div style={{ position: 'relative', flexGrow: 1, overflow: 'hidden' }} ref={videoContainerRef}>

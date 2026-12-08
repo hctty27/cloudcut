@@ -1238,5 +1238,8 @@
   "Next cloud video": "下一个",
   "Cloud video not checked": "云端 · 未检查缓存",
   "Cloud video cached this session": "本次已缓存或复用",
-  "Cloud video editing": "正在编辑"
+  "Cloud video editing": "正在编辑",
+  "Local media list": "本地素材",
+  "Cloud media list": "云盘素材",
+  "Cloud cache candidate": "本地有缓存 · 待校验"
 }

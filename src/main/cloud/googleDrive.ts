@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { t } from 'i18next';
 
 import * as configStore from '../configStore.js';
-import cacheMedia, { isUserDownloadCancellation } from './mediaCache.js';
+import cacheMedia, { getCacheCandidateIds, isUserDownloadCancellation } from './mediaCache.js';
 import uploadDriveFile from './driveUpload.js';
 import { readUploadLedger, saveUploadLedger } from './pendingUpload.js';
 import { completeUpload } from './uploadLedger.js';
@@ -58,6 +58,7 @@ const driveFileSchema = z.object({
   name: z.string(),
   mimeType: z.string(),
   size: z.string().optional(),
+  md5Checksum: z.string().optional(),
   modifiedTime: z.string().optional(),
   webViewLink: z.string().optional(),
   thumbnailLink: z.string().optional(),
@@ -504,7 +505,7 @@ export default class GoogleDriveService {
       spaces: 'drive',
       includeItemsFromAllDrives: 'true',
       supportsAllDrives: 'true',
-      fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents,driveId,videoMediaMetadata(durationMillis,width,height))',
+      fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,size,md5Checksum,modifiedTime,webViewLink,thumbnailLink,parents,driveId,videoMediaMetadata(durationMillis,width,height))',
     });
     if (parsedInput.pageToken) params.set('pageToken', parsedInput.pageToken);
     if (parsedInput.driveId) {
@@ -516,8 +517,10 @@ export default class GoogleDriveService {
 
     const payload = await GoogleDriveService.driveRequest(`/files?${params.toString()}`, accessToken);
     const parsed = driveListResponseSchema.parse(payload);
+    const candidates = await getCacheCandidateIds(getCloudCacheRoot(), parsed.files);
+    const files = parsed.files.map((file) => ({ ...file, cacheCandidate: candidates.has(file.id) })) as GoogleDriveFile[];
     return {
-      files: parsed.files as GoogleDriveFile[],
+      files,
       ...(parsed.nextPageToken && { nextPageToken: parsed.nextPageToken }),
       incompleteSearch: parsed.incompleteSearch,
     };

@@ -48,6 +48,7 @@ export interface GoogleDriveFile {
   id: string;
   name: string;
   mimeType: string;
+  cacheCandidate?: boolean;
   size?: string;
   modifiedTime?: string;
   webViewLink?: string;

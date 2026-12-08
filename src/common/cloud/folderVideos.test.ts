@@ -14,7 +14,7 @@ describe('cloud folder traversal', () => {
       return pageToken ? { files: [video('b')], incompleteSearch: false } : { files: [video('a'), folder('child')], nextPageToken: 'next', incompleteSearch: false };
     };
     const result = await collectCloudFolderVideos({ parentId: 'root', recursive: false, listFiles });
-    expect(result.map((file) => file.id)).toEqual(['a', 'b']);
+    expect(result.map((file) => file.id)).toStrictEqual(['a', 'b']);
   });
 
   it('recurses with the shared drive ID and deduplicates videos and folders', async () => {
@@ -23,7 +23,7 @@ describe('cloud folder traversal', () => {
       return { files: parentId === 'root' ? [video('a'), folder('child')] : [video('a'), video('b'), folder('root')], incompleteSearch: false };
     };
     const result = await collectCloudFolderVideos({ parentId: 'root', driveId: 'drive', recursive: true, listFiles });
-    expect(result.map((file) => file.id)).toEqual(['a', 'b']);
+    expect(result.map((file) => file.id)).toStrictEqual(['a', 'b']);
   });
 
   it('rejects incomplete results and repeated page tokens', async () => {

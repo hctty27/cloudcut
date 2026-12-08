@@ -1016,5 +1016,8 @@
   "Next cloud video": "Next cloud video",
   "Cloud video not checked": "Cloud video not checked",
   "Cloud video cached this session": "Cloud video cached this session",
-  "Cloud video editing": "Cloud video editing"
+  "Cloud video editing": "Cloud video editing",
+  "Local media list": "Local media list",
+  "Cloud media list": "Cloud media list",
+  "Cloud cache candidate": "Cloud cache candidate"
 }

@@ -1034,5 +1034,8 @@
   "Next cloud video": "下一個",
   "Cloud video not checked": "雲端 · 未檢查快取",
   "Cloud video cached this session": "本次已快取或重用",
-  "Cloud video editing": "正在編輯"
+  "Cloud video editing": "正在編輯",
+  "Local media list": "本機素材",
+  "Cloud media list": "雲端素材",
+  "Cloud cache candidate": "本機有快取 · 待驗證"
 }
