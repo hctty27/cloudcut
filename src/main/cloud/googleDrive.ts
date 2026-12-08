@@ -136,6 +136,14 @@ export default class GoogleDriveService {
     return googleDriveClientIdSchema.parse(clientId);
   }
 
+  private static async thumbnailAuthorization() {
+    throwIfDisabledNetworking();
+    const tokens = await this.readTokenVault();
+    if (!tokens) throw new Error('Connect Google Drive before browsing files.');
+    const scope = createHash('sha256').update(JSON.stringify([this.getClientId(), tokens.refreshToken])).digest('hex');
+    return { scope, accessToken: await this.getAccessToken(tokens) };
+  }
+
   private static async ensureSecureStorage() {
     if (!(await safeStorage.isAsyncEncryptionAvailable()) || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {
       throw new Error('Secure token storage is unavailable on this device. CloudCut will not store Google credentials in plain text.');
@@ -414,14 +422,6 @@ export default class GoogleDriveService {
       if (!info.isFile() || info.isSymbolicLink() || dirname(await realpath(path)) !== canonicalDirectory) throw new Error('Only managed cloud exports can be offered for upload.');
     }
     await this.uploadVideos(paths, configStore.get('cloudExportParentId'), true);
-  }
-
-  private static async thumbnailAuthorization() {
-    throwIfDisabledNetworking();
-    const tokens = await this.readTokenVault();
-    if (!tokens) throw new Error('Connect Google Drive before browsing files.');
-    const scope = createHash('sha256').update(JSON.stringify([this.getClientId(), tokens.refreshToken])).digest('hex');
-    return { scope, accessToken: await this.getAccessToken(tokens) };
   }
 
   async getThumbnail(value: unknown) {

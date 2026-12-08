@@ -38,6 +38,6 @@ describe('thumbnail cache', () => {
     await utimes(join(root, `${key}.thumb`), old, old);
     await expect(new ThumbnailCache().get(root, key, decrypt)).resolves.toBeUndefined();
     await cache.put(root, 'b'.repeat(64), 'data:image/svg+xml;base64,YWJj', encrypt);
-    await expect(readFile(join(root, `${'b'.repeat(64)}.thumb`))).rejects.toThrow();
+    await expect(readFile(join(root, `${'b'.repeat(64)}.thumb`))).rejects.toThrow(/ENOENT/);
   });
 });

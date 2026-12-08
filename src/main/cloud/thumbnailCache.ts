@@ -48,11 +48,6 @@ export default class ThumbnailCache {
 
   private pending: Promise<void> = Promise.resolve();
 
-  clearMemory() {
-    this.memory.clear();
-    this.bytes = 0;
-  }
-
   private remember(key: string, data: string, expires: number) {
     const old = this.memory.get(key);
     if (old) this.bytes -= old.data.length;
@@ -66,6 +61,11 @@ export default class ThumbnailCache {
       this.memory.delete(id);
       this.bytes -= entry.data.length;
     }
+  }
+
+  clearMemory() {
+    this.memory.clear();
+    this.bytes = 0;
   }
 
   async get(root: string, key: string, decrypt: (bytes: Buffer) => Promise<string>) {
