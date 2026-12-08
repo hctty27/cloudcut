@@ -5,6 +5,7 @@ import { execa } from 'execa';
 import electronUpdater from 'electron-updater';
 import { t } from 'i18next';
 import { isMatchingSigner, newerStableVersion } from './updatePolicy.js';
+import { releaseTagPrefix } from '../common/constants.js';
 
 import { hasDisabledNetworking } from './networking.js';
 import logger from './logger.js';
@@ -33,7 +34,7 @@ export async function offerWindowsUpdate(version: string, canRestart: () => bool
     const signer = await signerThumbprint(process.execPath).catch(() => undefined);
     if (!signer) return false;
     const { NsisUpdater } = electronUpdater;
-    const updater = new NsisUpdater({ provider: 'github', owner: 'hctty27', repo: 'cloudcut', private: false });
+    const updater = new NsisUpdater({ provider: 'github', owner: 'hctty27', repo: 'cloudcut', private: false, tagNamePrefix: releaseTagPrefix });
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
     updater.allowPrerelease = false;

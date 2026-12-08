@@ -543,6 +543,7 @@
       "provider": "github",
       "owner": "hctty27",
       "repo": "cloudcut",
+      "tagNamePrefix": "cloudcut-v",
       "releaseType": "draft"
     }
   },
