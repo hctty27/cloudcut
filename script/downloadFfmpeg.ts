@@ -1,8 +1,9 @@
 // Downloads the bundled ffmpeg/ffprobe for a platform into ffmpeg/<platform>-<arch>, see CONTRIBUTING.md
 // Usage: node script/downloadFfmpeg.ts darwin-x64|darwin-arm64|linux-x64|linux-arm64|win32-x64|win32-arm64
 import assert from 'node:assert';
-import { createWriteStream } from 'node:fs';
-import { chmod, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmod, copyFile, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -48,6 +49,12 @@ if (macArch != null) {
   const archive = join(dir, archiveName);
   await download(`https://github.com/mifi/ffmpeg-builds/releases/download/${windowsLinuxRelease}/${archiveName}`, archive);
 
+  if (target === 'win32-x64') {
+    const hash = createHash('sha256');
+    await pipeline(createReadStream(archive), hash);
+    assert.equal(hash.digest('hex'), '5098ba222eb35d2efd1a7a527f67428abff221b1a9805c1757b0691099312ddb', 'Windows x64 FFmpeg archive SHA256 mismatch');
+  }
+
   // 7z, because tar on Windows may be GNU tar (from Git), which doesn't support zip
   await (isWindows ? execa('7z', ['x', '-y', archive, `-o${dir}`], { stdout: 'ignore' }) : execa('tar', ['-xf', archive, '-C', dir]));
 
@@ -59,6 +66,7 @@ if (macArch != null) {
     ? (await readdir(extractedBinDir)).filter((file) => /^(ffmpeg\.exe|ffprobe\.exe|.*\.dll)$/.test(file)).map((file) => join(extractedBinDir, file))
     : [join(extractedBinDir, 'ffmpeg'), join(extractedBinDir, 'ffprobe'), ...(await readdir(extractedLibDir)).filter((file) => /^lib.*\.so/.test(file)).map((file) => join(extractedLibDir, file))];
   for (const file of files) await rename(file, join(binDir, basename(file)));
+  if (target === 'win32-x64') await copyFile(join(dir, name, 'LICENSE.txt'), join(binDir, 'FFmpeg-LICENSE.txt'));
   await rm(join(dir, name), { recursive: true });
   await rm(archive);
 }

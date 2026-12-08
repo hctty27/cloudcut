@@ -17,13 +17,13 @@
 |---|---|
 | 二进制镜像 | [mifi/ffmpeg-builds 9.0-2](https://github.com/mifi/ffmpeg-builds/releases/tag/9.0-2) |
 | Windows x64 GPL shared archive | ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip |
-| 镜像资产 SHA256 元数据 | 5098ba222eb35d2efd1a7a527f67428abff221b1a9805c1757b0691099312ddb |
+| 镜像资产 SHA256（已下载验证） | 5098ba222eb35d2efd1a7a527f67428abff221b1a9805c1757b0691099312ddb |
 | FFmpeg 源码 | [ae19868753c5bcc2044e331d7a64187e58dde619](https://github.com/FFmpeg/FFmpeg/tree/ae19868753c5bcc2044e331d7a64187e58dde619) |
 | 候选构建脚本版本 | [b4a2b1d7cc241786eb8e2b588a7ade40cad48bbd](https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/b4a2b1d7cc241786eb8e2b588a7ade40cad48bbd) |
 
 候选构建脚本与实际二进制的完整对应关系尚未证实，历史 CI 附件不可用。不要使用上述链接代替完整对应源码。
 
-- [ ] 下载并独立校验镜像资产；记录 ffmpeg/ffprobe -version、-buildconf 与 DLL 清单。
+- [x] 下载并独立校验镜像资产；从二进制提取版本、configure 参数与 DLL 清单（未在 Linux 上直接运行 Windows 二进制）。
 - [ ] 核实构建所使用的全部相应第三方库源码、版本、补丁、配置及构建安装脚本。
 - [ ] 归档完整对应源码、适用许可证与校验清单，确保二进制下载用户获得相应源码。
 - [ ] 若无法可靠重建溯源，改用受控构建，固定源码与依赖版本并归档，重新运行媒体兼容性和打包测试。不得通过更换一个版本号声称已合规。
@@ -48,3 +48,9 @@
 - [ ] 所有阻塞项完成后再公开发布。
 
 官方说明：[GitHub 发布管理](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。本清单不表示合规认证，也不自动创建 Tag 或 Release。
+
+## 2026-12-08 原始二进制核验
+
+原始 Windows x64 压缩包已实际下载并通过 SHA256 校验。主源码归档 SHA256 `39c24f438fafbcfcb505c35cc92d2e2d1e3ce9b1cba6bbacf448314ddd717b37`；候选构建脚本归档 SHA256 `e250ee310b7a033fe28781f569015183ae320937ffe5722c34226e27ee12c892`。从 avutil-61.dll 中提取版本及 configure 参数，确认 `--enable-gpl --enable-version3 --enable-shared --disable-static`，原始 LICENSE.txt 是 GNU GPL v3；原始许可证 SHA256 `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903`。FFmpeg 与 CloudCut 自身许可证分别标识。Windows x64 下载脚本固定原始压缩包哈希，保留原始许可证进入资源目录及发布附件，发布验证检查许可证哈希。二进制版本未更换。
+
+仍需完整第三方源码缓存、候选构建脚本对应关系以及许可证兼容性审查；上游 download.sh 可按固定脚本归档依赖，但历史缓存已过期，必须核实每项来源是否固定且可恢复，不能用重下载结果冒充原历史缓存。当前未批准公开发布。

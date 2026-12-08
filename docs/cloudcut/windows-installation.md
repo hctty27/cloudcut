@@ -7,7 +7,7 @@ v1.0.0 计划提供安装版和便携版。正式 Release 尚未发布。
 | CloudCut-Setup-1.0.0-x64.exe | NSIS 安装版，默认按用户安装，可选择目录 |
 | CloudCut-Portable-1.0.0-x64.exe | 便携版，无需安装；设置及凭据仍保存在系统用户配置中 |
 | SHA256SUMS.txt | 发布文件的 SHA256 校验清单 |
-| LICENSE / licenses.txt | 项目及第三方许可说明 |
+| LICENSE / licenses.txt / FFmpeg-LICENSE.txt | 项目及第三方许可说明、Windows FFmpeg 原始 GPL v3 文本 |
 
 下载仅使用项目的 [Releases 页面](https://github.com/hctty27/cloudcut/releases) 或维护者明确指定的 GitHub Actions 候选产物。校验示例：
 

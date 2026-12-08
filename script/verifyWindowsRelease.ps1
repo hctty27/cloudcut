@@ -3,11 +3,13 @@ $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected stable package version' }
 $setup = "CloudCut-Setup-$Version-x64.exe"
 $portable = "CloudCut-Portable-$Version-x64.exe"
-$names = @($setup, $portable, "$setup.blockmap", 'latest.yml', 'licenses.txt', 'LICENSE')
+$names = @($setup, $portable, "$setup.blockmap", 'latest.yml', 'licenses.txt', 'LICENSE', 'FFmpeg-LICENSE.txt')
 foreach ($name in $names) {
   $path = Join-Path $Dist $name
   if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "Missing or empty artifact: $name" }
 }
+$ffmpegLicenseHash = (Get-FileHash -LiteralPath (Join-Path $Dist 'FFmpeg-LICENSE.txt') -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($ffmpegLicenseHash -ne '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903') { throw 'FFmpeg license differs from the pinned binary archive' }
 $meta = Get-Content -LiteralPath (Join-Path $Dist 'latest.yml') -Raw
 if ($meta -notmatch "(?m)^version: $([regex]::Escape($Version))\s*$" -or $meta -notmatch "(?m)^path: $([regex]::Escape($setup))\s*$") { throw 'Update metadata version or filename mismatch' }
 $hex = (Get-FileHash -LiteralPath (Join-Path $Dist $setup) -Algorithm SHA512).Hash
