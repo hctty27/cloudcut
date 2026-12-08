@@ -14,7 +14,7 @@ const xml = parser.parse(xmlData);
 const { version } = packageJson;
 
 const previous = xml.component.releases?.release;
-const releases = previous == null ? [] : Array.isArray(previous) ? previous : [previous];
+const releases = previous == null ? [] : (Array.isArray(previous) ? previous : [previous]);
 xml.component.releases = { release: [{ '@_version': version, '@_date': DateTime.now().toISODate() }, ...releases] };
 
 // TODO use the fast-xml-builder package instead (XMLBuilder is deprecated in fast-xml-parser)
