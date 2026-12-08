@@ -1204,5 +1204,11 @@
   "Pending files": "待上传文件数",
   "Forget pending upload queue": "清除本地上传队列",
   "Upload history": "上传历史",
-  "Open file location": "打开文件所在目录"
+  "Open file location": "打开文件所在目录",
+  "My Drive (root)": "我的云端硬盘（根目录）",
+  "Upload": "上传",
+  "Account: {{account}}\nDestination: {{folder}}\nCreates new files only. Local exports remain unchanged.": "账号：{{account}}\n目标目录：{{folder}}\n仅创建新文件，本地导出文件保持不变。",
+  "Continue the pending upload queue using the original local files and Google Drive account.": "使用原始本地文件和 Google 云端硬盘账号继续未完成的上传队列。",
+  "Forget the pending upload queue?": "清除未完成的上传队列？",
+  "This only removes local recovery records for all remaining files. Any completed cloud files remain. Check Drive before uploading the same files again.": "仅清除剩余文件的本地恢复记录，不删除已上传的云盘文件。再次上传前请先检查云盘。"
 }

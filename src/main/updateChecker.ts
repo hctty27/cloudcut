@@ -2,7 +2,7 @@
 import electron from 'electron';
 import semver from 'semver';
 
-import { getAppLinkUrl } from '../common/websiteUrls.js';
+import { appLinkTargets } from '../common/websiteUrls.js';
 import logger from './logger.js';
 
 
@@ -11,19 +11,23 @@ const { app } = electron;
 
 export async function checkNewVersion() {
   try {
-    // Redirects to GitHub's "latest release" API (see websiteUrls.ts), which returns the latest published full release
+    // Query GitHub's "latest release" API (see websiteUrls.ts), which returns the latest published full release
     // (not drafts or prereleases): https://docs.github.com/en/rest/releases/releases#get-the-latest-release
     // Only `tag_name` is used, so if it's ever moved off GitHub, the new endpoint only needs to return that.
-    const response = await fetch(getAppLinkUrl('latest-release'), {
+    const response = await fetch(appLinkTargets['latest-release'], {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
       headers: {
         accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },
     });
+    if (response.status === 404) return undefined;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const { tag_name: tagName } = await response.json() as { tag_name: string };
 
-    const newestVersion = tagName.replace(/^v?/, '');
+    const newestVersion = typeof tagName === 'string' ? semver.valid(tagName) : null;
+    if (!newestVersion || semver.prerelease(newestVersion)) return undefined;
 
     const currentVersion = app.getVersion();
     // const currentVersion = '3.17.2';

@@ -1,0 +1,54 @@
+name: CloudCut Windows package
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'locales/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'script/**'
+      - '.github/workflows/cloudcut-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'hctty27/cloudcut'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - run: corepack enable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn tsc
+      - run: yarn lint
+      - run: yarn test run
+      - run: yarn check-licenses
+      - run: yarn download-ffmpeg-win32-x64
+      - run: yarn pack-win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify packages and generate SHA256 manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packages = @(Get-ChildItem dist -File -Filter 'CloudCut-*-x64.exe')
+          if ($packages.Count -ne 2) { throw 'Expected installer and portable package' }
+          if (!($packages.Name -match 'Setup') -or !($packages.Name -match 'Portable')) { throw 'Missing Windows target' }
+          $packages | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CloudCut-Windows-x64-test
+          path: |
+            dist/CloudCut-*-x64.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

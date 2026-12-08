@@ -24,7 +24,7 @@
     "lint": "oxlint --type-aware --deny-warnings --ignore-pattern 'website/**' && oxlint --deny-warnings website",
     "check": "yarn tsc && yarn lint && yarn test run && yarn build && yarn check-licenses && yarn scan-i18n && yarn dedupe --check && yarn generate-docs",
     "pack-mac": "yarn build && electron-builder --mac dmg",
-    "pack-win": "yarn build && electron-builder --win 7z --x64",
+    "pack-win": "yarn build && electron-builder --win nsis portable --x64 --publish never",
     "postinstall": "electron-builder install-app-deps",
     "version": "node script/postversion.ts && git add cc.hcsi.cloudcut.appdata.xml",
     "pack-linux": "yarn build && electron-builder --linux",
@@ -330,7 +330,8 @@
     },
     "win": {
       "target": [
-        "7z"
+        "nsis",
+        "portable"
       ],
       "extraResources": [
         {
@@ -525,6 +526,22 @@
         "default",
         "removable-media"
       ]
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "hctty27",
+      "repo": "cloudcut",
+      "releaseType": "draft"
     }
   },
   "packageManager": "yarn@4.18.0"

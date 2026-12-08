@@ -191,6 +191,12 @@ function createWindow() {
 
   // The inherited renderer has Node access; never navigate it to remote content.
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.webContents.on('will-redirect', (event) => event.preventDefault());
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  mainWindow.webContents.session.setPermissionRequestHandler((contents, permission, callback) => {
+    callback(contents === mainWindow?.webContents && ['fullscreen', 'clipboard-sanitized-write'].includes(permission));
+  });
+  mainWindow.webContents.session.setPermissionCheckHandler((contents, permission) => contents === mainWindow?.webContents && ['fullscreen', 'clipboard-sanitized-write'].includes(permission));
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   remote.enable(mainWindow.webContents);

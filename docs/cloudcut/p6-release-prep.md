@@ -1,0 +1,32 @@
+# CloudCut v1.0.0 release preparation
+
+## Scope
+
+P4 remote processing and P5 batch cutting/frame extraction are deferred, not required for v1.0.0. CloudCut remains a Windows-first, local LosslessCut-derived cloud media editor. No server deployment.
+
+P3 remains a separate PR until the actual Google Drive streaming playback/seek acceptance is confirmed. Local download, cancel, edit/export, D-drive locations, write consent, upload and restart/resume have been user-tested. Do not label any missing acceptance as passed.
+
+## Windows packaging
+
+- Build on Windows x64: `yarn install --immutable`, `yarn download-ffmpeg-win32-x64`, `yarn check`, `yarn pack-win`.
+- NSIS installer: CloudCut-Setup-VERSION-x64.exe, per-user by default, installation directory selectable; uninstall preserves app data.
+- Portable executable: CloudCut-Portable-VERSION-x64.exe. No installation required; configuration and credentials remain in the OS profile, not the portable executable. Portable updates are manual.
+- Windows packaging workflow creates test artifacts and SHA256SUMS only. It has read-only repository permission. No published release or tag is created by the workflow.
+- Verify the FFmpeg/FFprobe binaries via afterPack, run offline launch and a local export smoke test. Test installation, removal, portable launch, and Windows Defender/SmartScreen behavior. Never test against an existing working profile without consent.
+
+## Updates
+
+Startup update checks directly query CloudCut's public GitHub Releases API. Ignore missing releases, malformed tags, and prereleases; bound the network timeout. Existing menu opens the exact release page. This is update notification, not automatic download/install.
+
+For NSIS automatic updates, integrate electron-updater with a pinned dependency, trusted GitHub provider, explicit user consent to installation, publisher-signature verification, and staged upgrade testing. Do not enable automatic installation for unsigned releases. Establish Windows code-signing credentials separately. Portable distribution remains manual.
+
+## Security and public-release gate
+
+- Inventory renderer Node/Electron imports and @electron/remote dependencies. Migrate synchronous filesystem/process operations to typed IPC gradually.
+- Enable contextIsolation, disable nodeIntegration and remote, use sandboxed preload with explicitly exposed methods. Validate sender, argument schema, origin, and permissions; maintain the no-navigation restrictions.
+- Validate CSP against media/blob/custom protocol playback and local media editing. Run full tests after each migration; do not merely flip flags.
+- Keep OAuth and resumable upload credentials in OS-protected storage. Do not package personal OAuth credentials or configuration.
+- Before distribution, confirm Google OAuth restricted-scope verification requirements, privacy policy, and GPL/FFmpeg source obligations. Secure-store behavior and real playback still require acceptance.
+- Publish only after code/signing/update/acceptance gates, release notes approval and version/tag verification. Prepare a GitHub draft release, verify installer, portable, checksums, licenses and update metadata; then publish separately after approval.
+
+The target is v1.0.0; the package version remains 0.1.0 for now. No server deployment, release, or tag in this change.

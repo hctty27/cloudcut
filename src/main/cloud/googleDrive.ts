@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { z } from 'zod';
+import { t } from 'i18next';
 
 import * as configStore from '../configStore.js';
 import cacheMedia, { isUserDownloadCancellation } from './mediaCache.js';
@@ -217,13 +218,13 @@ export default class GoogleDriveService {
       const accountId = account?.permissionId;
       if (!accountId) throw new Error('Could not verify the Google Drive account.');
       const clientId = GoogleDriveService.getClientId();
-      let folderName = 'My Drive (root)';
+      let folderName = t('My Drive (root)');
       if (parentId !== 'root') {
         const folder = z.object({ name: z.string(), mimeType: z.string(), isAppAuthorized: z.boolean().optional(), driveId: z.string().optional(), capabilities: z.object({ canAddChildren: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`/files/${parentId}?fields=name,mimeType,isAppAuthorized,driveId,capabilities(canAddChildren)&supportsAllDrives=true`, accessToken));
         if (folder.mimeType !== 'application/vnd.google-apps.folder' || !folder.isAppAuthorized || !folder.capabilities.canAddChildren || folder.driveId) throw new Error('This folder is not authorized for upload. Choose My Drive root or an app-authorized folder.');
         folderName = folder.name;
       }
-      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Upload', 'Cancel'], defaultId: 1, cancelId: 1, message: files.map((file) => file.name).join('\n'), detail: `Account: ${account?.emailAddress ?? account?.displayName ?? 'Google Drive'}\nDestination: ${folderName}\nCreates new files only. Local exports remain unchanged.` });
+      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: [t('Upload'), t('Cancel')], defaultId: 1, cancelId: 1, message: files.map((file) => file.name).join('\n'), detail: t('Account: {{account}}\nDestination: {{folder}}\nCreates new files only. Local exports remain unchanged.', { account: account?.emailAddress ?? account?.displayName ?? 'Google Drive', folder: folderName, interpolation: { escapeValue: false } }) });
       if (confirmed.response !== 0) return undefined;
       const generated = z.object({ ids: z.array(z.string()).length(files.length) }).parse(await GoogleDriveService.driveRequest(`/files/generateIds?count=${files.length}&space=drive`, accessToken));
       const pending = await Promise.all(files.map(async (file, index) => {
@@ -265,7 +266,7 @@ export default class GoogleDriveService {
       if (!tokens || !hasGoogleDriveWriteScope(tokens.scope)) throw new Error('Enable Google Drive upload permission first.');
       const account = await GoogleDriveService.getAbout(await this.requireAccessToken());
       if (ledger.pending.some((job) => account?.permissionId !== job.accountId || GoogleDriveService.getClientId() !== job.clientId)) throw new Error('Reconnect the original Google Drive account and OAuth client to resume.');
-      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: ['Resume', 'Cancel'], defaultId: 1, cancelId: 1, message: ledger.pending.map((job) => job.name).join('\n'), detail: 'Continue the pending upload queue using the original local files and Google Drive account.' });
+      const confirmed = await dialog.showMessageBox({ type: 'question', buttons: [t('Resume upload'), t('Cancel')], defaultId: 1, cancelId: 1, message: ledger.pending.map((job) => job.name).join('\n'), detail: t('Continue the pending upload queue using the original local files and Google Drive account.') });
       if (confirmed.response !== 0) return undefined;
       const results = await this.runUploadQueue(ledger, controller);
       return results.at(-1);
@@ -282,7 +283,7 @@ export default class GoogleDriveService {
     try {
       const ledger = await readUploadLedger();
       if (ledger.pending.length === 0) return;
-      const confirmed = await dialog.showMessageBox({ type: 'warning', buttons: ['Forget local task', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Forget the pending upload queue?', detail: 'This only removes local recovery records for all remaining files. Any completed cloud files remain. Check Drive before uploading the same files again.' });
+      const confirmed = await dialog.showMessageBox({ type: 'warning', buttons: [t('Forget pending upload queue'), t('Cancel')], defaultId: 1, cancelId: 1, message: t('Forget the pending upload queue?'), detail: t('This only removes local recovery records for all remaining files. Any completed cloud files remain. Check Drive before uploading the same files again.') });
       if (confirmed.response === 0) await saveUploadLedger({ ...ledger, pending: [] });
     } finally {
       this.uploadController = undefined;
