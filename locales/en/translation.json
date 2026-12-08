@@ -997,5 +997,15 @@
   "Zoom in more to view waveform": "Zoom in more to view waveform",
   "Zoom in timeline": "Zoom in timeline",
   "Zoom in/out timeline": "Zoom in/out timeline",
-  "Zoom out timeline": "Zoom out timeline"
+  "Zoom out timeline": "Zoom out timeline",
+  "Open cloud file": "Open cloud file",
+  "Open cloud folder": "Open cloud folder",
+  "Cloud storage settings": "Cloud storage settings",
+  "Connect Google Drive in settings first": "Connect Google Drive in settings first",
+  "Open current cloud folder": "Open current cloud folder",
+  "Cloud folder listing incomplete": "Cloud folder listing incomplete",
+  "No videos in this cloud folder": "No videos in this cloud folder",
+  "Cloud folder videos": "Cloud folder videos",
+  "Close cloud folder": "Close cloud folder",
+  "Open cloud video": "Open cloud video"
 }

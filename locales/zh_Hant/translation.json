@@ -1015,5 +1015,15 @@
   "Tracks with at least 720p video": "有至少 720p 視訊的軌道",
   "Tracks with H264 codec": "採用 H264 編碼的音軌",
   "Video tracks": "影像軌道",
-  "What's new in LosslessCut?": "LosslessCut 有什麼新功能 ？"
+  "What's new in LosslessCut?": "LosslessCut 有什麼新功能 ？",
+  "Open cloud file": "開啟雲端檔案",
+  "Open cloud folder": "開啟雲端資料夾",
+  "Cloud storage settings": "雲端儲存設定",
+  "Connect Google Drive in settings first": "請先在設定中連接 Google 雲端硬碟",
+  "Open current cloud folder": "開啟目前雲端資料夾",
+  "Cloud folder listing incomplete": "雲端資料夾清單不完整，請重試",
+  "No videos in this cloud folder": "此雲端資料夾中沒有影片",
+  "Cloud folder videos": "雲端資料夾影片",
+  "Close cloud folder": "關閉雲端資料夾",
+  "Open cloud video": "開啟雲端影片"
 }

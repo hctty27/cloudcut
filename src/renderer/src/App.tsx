@@ -30,6 +30,9 @@ import type { UserSettingsContextType, AppContextType, SegColorsContextType } fr
 import { UserSettingsContext, SegColorsContext, AppContext } from './contexts';
 
 import NoFileLoaded from './NoFileLoaded';
+import GoogleDriveBrowser from './cloud/GoogleDriveBrowser';
+import CloudFolderPanel from './cloud/CloudFolderPanel';
+import type { GoogleDriveFile } from '../../common/cloud/googleDrive.js';
 import MediaSourcePlayer from './MediaSourcePlayer';
 import TopMenu from './TopMenu';
 import LastCommands from './LastCommands';
@@ -175,6 +178,19 @@ function App() {
   const [showRightBar, setShowRightBar] = useState(true);
   const [lastCommandsVisible, setLastCommandsVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [cloudDialog, setCloudDialog] = useState<'settings' | 'file' | 'folder'>();
+  const [cloudFolder, setCloudFolder] = useState<{ name: string, files: GoogleDriveFile[] }>();
+
+  useEffect(() => {
+    const openCloudFileDialog = () => setCloudDialog('file');
+    const openCloudFolderDialog = () => setCloudDialog('folder');
+    ipcRenderer.on('openCloudFileDialog', openCloudFileDialog);
+    ipcRenderer.on('openCloudFolderDialog', openCloudFolderDialog);
+    return () => {
+      ipcRenderer.off('openCloudFileDialog', openCloudFileDialog);
+      ipcRenderer.off('openCloudFolderDialog', openCloudFolderDialog);
+    };
+  }, []);
   const [tunerVisible, setTunerVisible] = useState<TunerType>();
   const [keyboardShortcutsVisible, setKeyboardShortcutsVisible] = useState(false);
   const [mifiLink, setMifiLink] = useState<unknown>();
@@ -2572,6 +2588,7 @@ function App() {
                 />
 
                 <div style={{ flexGrow: 1, display: 'flex', overflowY: 'hidden' }}>
+                  {cloudFolder && <CloudFolderPanel folder={cloudFolder} onClose={() => setCloudFolder(undefined)} onOpenFile={async (path) => userOpenFiles([path])} />}
                   <AnimatePresence>
                     {showLeftBar && (
                       <BatchFilesList
@@ -2592,7 +2609,7 @@ function App() {
 
                   {/* Middle part (also shown in fullscreen): */}
                   <div style={{ position: 'relative', flexGrow: 1, overflow: 'hidden' }} ref={videoContainerRef}>
-                    {!isFileOpened && <NoFileLoaded mifiLink={mifiLink} currentCutSeg={currentCutSeg} onClick={openFilesDialog} onOpenCloudFile={async (path) => userOpenFiles([path])} darkMode={darkMode} keyBindingByAction={keyBindingByAction} />}
+                    {!isFileOpened && <NoFileLoaded mifiLink={mifiLink} currentCutSeg={currentCutSeg} onClick={openFilesDialog} darkMode={darkMode} keyBindingByAction={keyBindingByAction} />}
 
                     <div className="no-user-select" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, visibility: !isFileOpened || !hasVideo || bigWaveformEnabled ? 'hidden' : undefined }} onWheel={onTimelineWheel}>
                       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -2866,6 +2883,7 @@ function App() {
                       <Dialog.Description>{t('Hover mouse over buttons in the main interface to see which function they have')}</Dialog.Description>
 
                       <Settings
+                        onOpenCloudSettings={() => { setSettingsVisible(false); setCloudDialog('settings'); }}
                         onTunerRequested={onTunerRequested}
                         onKeyboardShortcutsDialogRequested={toggleKeyboardShortcuts}
                         askForCleanupChoices={askForCleanupChoices}
@@ -2877,6 +2895,8 @@ function App() {
                     </Dialog.Content>
                   </Dialog.Portal>
                 </Dialog.Root>
+
+                {cloudDialog && <GoogleDriveBrowser key={cloudDialog} mode={cloudDialog} open onOpenChange={(open) => { if (!open) setCloudDialog(undefined); }} onOpenCloudFile={async (path) => userOpenFiles([path])} onOpenCloudFolder={setCloudFolder} />}
 
                 <ConcatDialog isShown={batchFiles.length > 0 && concatDialogOpen} onHide={() => setConcatDialogOpen(false)} paths={batchFilePaths} mergedFileTemplate={mergedFileTemplateOrDefault} generateMergedFileNames={generateMergedFileNames} onConcat={userConcatFiles} setAlwaysConcatMultipleFiles={setAlwaysConcatMultipleFiles} alwaysConcatMultipleFiles={alwaysConcatMultipleFiles} fileFormat={fileFormat} setFileFormat={setFileFormat} detectedFileFormat={detectedFileFormat} setDetectedFileFormat={setDetectedFileFormat} onOutputFormatUserChange={onOutputFormatUserChange} />
 

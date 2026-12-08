@@ -1219,5 +1219,15 @@
   "CloudCut update failed": "CloudCut 更新失败",
   "No automatic installation was performed. You can download the release manually.": "未执行自动安装。你可以手动下载发布版本。",
   "Finish cloud transfers before installing the update.": "请先结束云盘传输任务，再安装更新。",
-  "Close the current project and finish cloud transfers before installing the update.": "请先关闭当前工程并结束云盘传输，再安装更新。"
+  "Close the current project and finish cloud transfers before installing the update.": "请先关闭当前工程并结束云盘传输，再安装更新。",
+  "Open cloud file": "打开云盘文件",
+  "Open cloud folder": "打开云盘文件夹",
+  "Cloud storage settings": "云端存储设置",
+  "Connect Google Drive in settings first": "请先在设置中连接 Google 云端硬盘",
+  "Open current cloud folder": "打开当前云盘文件夹",
+  "Cloud folder listing incomplete": "云盘文件夹列表不完整，请重试",
+  "No videos in this cloud folder": "此云盘文件夹中没有视频",
+  "Cloud folder videos": "云盘文件夹视频",
+  "Close cloud folder": "关闭云盘文件夹",
+  "Open cloud video": "打开云盘视频"
 }

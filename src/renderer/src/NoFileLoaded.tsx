@@ -5,8 +5,6 @@ import { FaMouse } from 'react-icons/fa';
 import { useTranslation, Trans } from 'react-i18next';
 
 import SetCutpointButton from './components/SetCutpointButton';
-import Button from './components/Button';
-import GoogleDriveBrowser from './cloud/GoogleDriveBrowser';
 import SimpleModeButton from './components/SimpleModeButton';
 import useUserSettings from './hooks/useUserSettings';
 import type { StateSegment } from './types';
@@ -45,18 +43,16 @@ const dropzoneStyle: MotionStyle = {
   borderColor: 'var(--gray-3)',
 };
 
-function NoFileLoaded({ mifiLink, currentCutSeg, onClick, onOpenCloudFile, darkMode, keyBindingByAction }: {
+function NoFileLoaded({ mifiLink, currentCutSeg, onClick, darkMode, keyBindingByAction }: {
   mifiLink: unknown,
   currentCutSeg: StateSegment | undefined,
   onClick: () => void,
-  onOpenCloudFile: (path: string) => Promise<void>,
   darkMode?: boolean,
   keyBindingByAction: Record<string, KeyBinding>,
 }) {
   const { t } = useTranslation();
   const { simpleMode, segmentMouseModifierKey } = useUserSettings();
   const [dragging, setDragging] = useState(false);
-  const [googleDriveOpen, setGoogleDriveOpen] = useState(false);
 
   const currentCutSegOrDefault = useMemo(() => currentCutSeg ?? { segColorIndex: 0 }, [currentCutSeg]);
 
@@ -76,8 +72,6 @@ function NoFileLoaded({ mifiLink, currentCutSeg, onClick, onOpenCloudFile, darkM
         <div style={{ fontSize: '1.3em', color: 'var(--gray-11)', marginBottom: '.1em' }}>
           <Trans>See <b>Help</b> menu for help</Trans>
         </div>
-
-        <Button style={{ margin: '.5em' }} onClick={(event) => { event.stopPropagation(); setGoogleDriveOpen(true); }}>{t('Browse Google Drive')}</Button>
 
         <div style={{ fontSize: '1.3em', color: 'var(--gray-11)' }}>
           <Trans><SetCutpointButton currentCutSeg={currentCutSegOrDefault} side="start" style={{ verticalAlign: 'middle' }} /> <SetCutpointButton currentCutSeg={currentCutSegOrDefault} side="end" style={{ verticalAlign: 'middle' }} />, <Keys keys={keyBindingByAction['setCutStart']?.keys} /> <Keys keys={keyBindingByAction['setCutEnd']?.keys} /> or <span><kbd style={{ marginRight: '.1em' }}>{getModifier(segmentMouseModifierKey)}</kbd></span>+<FaMouse style={{ marginRight: '.1em', verticalAlign: 'middle' }} /> to set cutpoints</Trans>
@@ -100,7 +94,6 @@ function NoFileLoaded({ mifiLink, currentCutSeg, onClick, onOpenCloudFile, darkM
           </div>
         ) : undefined}
       </motion.div>
-      <GoogleDriveBrowser open={googleDriveOpen} onOpenChange={setGoogleDriveOpen} onOpenCloudFile={onOpenCloudFile} />
     </>
   );
 }

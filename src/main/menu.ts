@@ -15,11 +15,12 @@ const esc = (val: string) => val.replaceAll('&', '&&');
 
 const { Menu } = electron;
 
-export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal, onDownloadUpdate }: {
+export default ({ app, mainWindow, newVersion, isStoreBuild, googleDriveConnected, openExternal, onDownloadUpdate }: {
   app: Electron.App,
   mainWindow: BrowserWindow,
   newVersion?: string | undefined,
   isStoreBuild: boolean,
+  googleDriveConnected: boolean,
   openExternal: (url: string) => void,
   onDownloadUpdate: (version: string) => Promise<void>,
 }) => {
@@ -49,6 +50,11 @@ export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal, onDow
             mainWindow.webContents.send('promptDownloadMediaUrl');
           },
         },
+        ...(googleDriveConnected ? [
+          { type: 'separator' } as const,
+          { label: esc(t('Open cloud file')), click: () => { mainWindow.webContents.send('openCloudFileDialog'); } },
+          { label: esc(t('Open cloud folder')), click: () => { mainWindow.webContents.send('openCloudFolderDialog'); } },
+        ] : []),
         { type: 'separator' },
         {
           label: esc(t('Close')),

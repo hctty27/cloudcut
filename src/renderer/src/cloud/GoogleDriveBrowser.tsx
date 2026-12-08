@@ -44,12 +44,16 @@ function formatDuration(value: string | undefined) {
     : `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
-function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
+function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenCloudFolder }: {
+  mode: 'settings' | 'file' | 'folder';
+  onOpenCloudFolder: (folder: { name: string, files: GoogleDriveFile[] }) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenCloudFile: (path: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const settingsMode = mode === 'settings';
+  const folderMode = mode === 'folder';
   const [status, setStatus] = useState<GoogleDriveStatus>();
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -62,6 +66,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
   const [nextPageToken, setNextPageToken] = useState<string>();
   const [selectedFile, setSelectedFile] = useState<GoogleDriveFile>();
   const [loading, setLoading] = useState(false);
+  const [openingFolder, setOpeningFolder] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -350,17 +355,49 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
     }
   }, [onOpenChange, onOpenCloudFile, stopPreview]);
 
+  const openCurrentFolder = useCallback(async () => {
+    setOpeningFolder(true);
+    setError(undefined);
+    stopPreview();
+    try {
+      const result = new Map<string, GoogleDriveFile>();
+      const seenTokens = new Set<string>();
+      let pageToken: string | undefined;
+      do {
+        const page = await mainApi.listGoogleDriveFiles({
+          parentId: currentFolderId,
+          ...(selectedDriveId && { driveId: selectedDriveId }),
+          ...(pageToken && { pageToken }),
+        });
+        if (page.incompleteSearch) throw new Error(t('Cloud folder listing incomplete'));
+        for (const file of page.files) {
+          if (file.mimeType.startsWith('video/')) result.set(file.id, file);
+        }
+        pageToken = page.nextPageToken;
+        if (pageToken && seenTokens.has(pageToken)) throw new Error(t('Cloud folder listing incomplete'));
+        if (pageToken) seenTokens.add(pageToken);
+      } while (pageToken);
+      if (result.size === 0) throw new Error(t('No videos in this cloud folder'));
+      onOpenCloudFolder({ name: breadcrumbs.at(-1)?.name ?? t('My Drive'), files: [...result.values()] });
+      onOpenChange(false);
+    } catch (folderError) {
+      setError(getErrorMessage(folderError));
+    } finally {
+      setOpeningFolder(false);
+    }
+  }, [breadcrumbs, currentFolderId, onOpenChange, onOpenCloudFolder, selectedDriveId, stopPreview, t]);
+
   return (
-    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading && !previewLoading && !uploading && !connecting) { if (!nextOpen) stopPreview(); onOpenChange(nextOpen); } }}>
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading && !previewLoading && !uploading && !connecting && !openingFolder) { if (!nextOpen) stopPreview(); onOpenChange(nextOpen); } }}>
       <Dialog.Portal>
         <Dialog.Overlay />
         <Dialog.Content style={{ width: 'min(900px, calc(100vw - 2rem))', maxHeight: '85vh', overflow: 'auto' }}>
-          <Dialog.Title>{t('Google Drive')}</Dialog.Title>
+          <Dialog.Title>{t(settingsMode ? 'Cloud storage settings' : folderMode ? 'Open cloud folder' : 'Open cloud file')}</Dialog.Title>
           <Dialog.Description>
             {t('Browse your Drive files. Upload access is optional and creates new files only.')}
           </Dialog.Description>
           <Dialog.CloseButton />
-          <div style={{ marginTop: '.8em' }}>
+          {settingsMode && <div style={{ marginTop: '.8em' }}>
             <Button disabled={cacheBusy || downloading || previewLoading || connecting} onClick={() => openCacheSettings().catch(() => undefined)}>{t('Cloud cache settings')}</Button>
             {cacheSettings && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '.5em', padding: '.7em', marginTop: '.5em', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
@@ -377,9 +414,9 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 </Dialog.ButtonRow>
               </div>
             )}
-          </div>
+          </div>}
 
-          {!status?.connected ? (
+          {!status?.connected ? (settingsMode ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '.8em', marginTop: '1em' }}>
               <label htmlFor="google-drive-client-id">{t('Google OAuth Desktop client ID')}</label>
               <input
@@ -417,14 +454,15 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 </DialogButton>
               </Dialog.ButtonRow>
             </div>
-          ) : (
+          ) : <p>{t('Connect Google Drive in settings first')}</p>) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '.8em', marginTop: '1em' }}>
+              {settingsMode && <>
               <div style={{ display: 'flex', alignItems: 'center', gap: '.7em', flexWrap: 'wrap' }}>
                 <strong>{status.user?.emailAddress ?? t('Google Drive connected')}</strong>
                 <span style={{ flex: 1 }} />
-                {!status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => enableUpload().catch(() => undefined)}>{t('Enable upload permission')}</Button>}
-                {status.canUpload && <Button disabled={loading || downloading || previewLoading || connecting || uploading || Boolean(selectedDriveId)} onClick={() => uploadVideo().catch(() => undefined)}>{t('Upload local video to current folder')}</Button>}
-                <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
+                {!status.canUpload && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => enableUpload().catch(() => undefined)}>{t('Enable upload permission')}</Button>}
+                {status.canUpload && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading || Boolean(selectedDriveId)} onClick={() => uploadVideo().catch(() => undefined)}>{t('Upload local video to current folder')}</Button>}
+                <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => disconnect().catch(() => undefined)}>{t('Disconnect')}</Button>
               </div>
 
               {pendingUpload?.pending && (
@@ -475,10 +513,12 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 </div>
               )}
               {uploadNotice && <p role="status">{t('Upload finished')}: {uploadNotice}</p>}
+              </>}
+              {(!settingsMode || status.canUpload) && <>
               <div style={{ display: 'flex', gap: '.6em', flexWrap: 'wrap' }}>
                 <select
                   aria-label={t('Drive')}
-                  disabled={loading || downloading || previewLoading || connecting || uploading}
+                  disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading}
                   value={selectedDriveId}
                   onChange={(event) => selectDrive(event.target.value)}
                   style={{ padding: '.55em', minWidth: '12em' }}
@@ -494,7 +534,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                     onChange={(event) => setQuery(event.target.value)}
                     style={{ flex: 1, minWidth: 0, padding: '.55em' }}
                   />
-                  <Button type="submit" disabled={loading || downloading || previewLoading || connecting || uploading}>{t('Search')}</Button>
+                  <Button type="submit" disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading}>{t('Search')}</Button>
                 </form>
               </div>
 
@@ -503,7 +543,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                   <span key={crumb.id} style={{ display: 'inline-flex', gap: '.35em', alignItems: 'center' }}>
                     {index > 0 && <span style={{ color: 'var(--gray-9)' }}>/</span>}
                     <Button
-                      disabled={loading || index === breadcrumbs.length - 1}
+                      disabled={openingFolder || loading || index === breadcrumbs.length - 1}
                       onClick={() => navigateToBreadcrumb(index)}
                       style={{ padding: '.2em .35em' }}
                     >
@@ -513,7 +553,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                 ))}
               </div>
 
-              <label htmlFor="cloud-videos-only"><input id="cloud-videos-only" type="checkbox" checked={videosOnly} onChange={(event) => setVideosOnly(event.target.checked)} /> {t('Videos only (keep folders)')}</label>
+              {!settingsMode && !folderMode && <label htmlFor="cloud-videos-only"><input id="cloud-videos-only" type="checkbox" checked={videosOnly} onChange={(event) => setVideosOnly(event.target.checked)} /> {t('Videos only (keep folders)')}</label>}
               {downloading && (
                 <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
                   <span>{t('Downloading video to local cache. Please keep this window open.')}</span>
@@ -526,7 +566,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
               <div style={{ minHeight: '15em', maxHeight: '38vh', overflow: 'auto', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
                 {loading && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('Loading…')}</div>}
                 {!loading && files.length === 0 && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('This folder is empty.')}</div>}
-                {files.filter((file) => !videosOnly || file.mimeType.startsWith('video/') || file.mimeType === 'application/vnd.google-apps.folder').map((file) => {
+                {files.filter((file) => file.mimeType === 'application/vnd.google-apps.folder' || (!settingsMode && (folderMode ? file.mimeType.startsWith('video/') : !videosOnly || file.mimeType.startsWith('video/')))).map((file) => {
                   const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
                   const isSelected = selectedFile?.id === file.id;
                   let FileIcon = FaFile;
@@ -536,8 +576,8 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                     <button
                       key={file.id}
                       type="button"
-                      disabled={loading || downloading || previewLoading || connecting || uploading}
-                      onClick={() => { stopPreview(); if (isFolder) openFolder(file); else setSelectedFile(file); }}
+                      disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading}
+                      onClick={() => { stopPreview(); if (isFolder) openFolder(file); else if (!folderMode && !settingsMode) setSelectedFile(file); }}
                       style={{
                         display: 'flex',
                         width: '100%',
@@ -561,13 +601,14 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '.5em' }}>
-                {nextPageToken && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={loadMore}>{t('Load more')}</Button>}
+                {folderMode && <DialogButton primary disabled={loading || openingFolder} onClick={() => openCurrentFolder().catch(() => undefined)}>{t(openingFolder ? 'Loading…' : 'Open current cloud folder')}</DialogButton>}
+                {nextPageToken && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={loadMore}>{t('Load more')}</Button>}
                 <span style={{ flex: 1 }} />
                 {selectedFile && (
                   <>
                     <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
-                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
-                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={loading || downloading || previewLoading || connecting || uploading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
+                    {selectedFile.mimeType.startsWith('video/') && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
                     {/^[a-zA-Z0-9_-]{1,1024}$/.test(selectedFile.id) && (
                       <Button onClick={() => mainApi.openExternal(`https://drive.google.com/open?id=${encodeURIComponent(selectedFile.id)}`)}>{t('Open in Drive')}</Button>
                     )}
@@ -582,7 +623,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                   <Button onClick={stopPreview}>{t('Close preview')}</Button>
                 </div>
               )}
-              {selectedFile && (
+              {!settingsMode && !folderMode && selectedFile && (
                 <div style={{ padding: '.8em', background: 'var(--gray-a2)', borderRadius: 6, fontSize: '.9em', overflowWrap: 'anywhere' }}>
                   <strong>{selectedFile.name}</strong>
                   <div>{selectedFile.mimeType}</div>
@@ -594,6 +635,7 @@ function GoogleDriveBrowser({ open, onOpenChange, onOpenCloudFile }: {
                   </div>
                 </div>
               )}
+              </>}
             </div>
           )}
 

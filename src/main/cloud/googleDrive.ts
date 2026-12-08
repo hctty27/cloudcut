@@ -301,6 +301,12 @@ export default class GoogleDriveService {
     return { configured: true };
   }
 
+  // Check only the encrypted local vault: no token refresh or Drive API request.
+  // eslint-disable-next-line eslint/class-methods-use-this -- Public instance API for the connection lifecycle.
+  async hasLocalConnection() {
+    return Boolean(configStore.get('googleDriveClientId') && await GoogleDriveService.readTokenVault());
+  }
+
   // eslint-disable-next-line eslint/class-methods-use-this -- Public instance API for the connection lifecycle.
   async getStatus(): Promise<GoogleDriveStatus> {
     const clientId = configStore.get('googleDriveClientId');
