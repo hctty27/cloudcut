@@ -1210,5 +1210,13 @@
   "Account: {{account}}\nDestination: {{folder}}\nCreates new files only. Local exports remain unchanged.": "账号：{{account}}\n目标目录：{{folder}}\n仅创建新文件，本地导出文件保持不变。",
   "Continue the pending upload queue using the original local files and Google Drive account.": "使用原始本地文件和 Google 云端硬盘账号继续未完成的上传队列。",
   "Forget the pending upload queue?": "清除未完成的上传队列？",
-  "This only removes local recovery records for all remaining files. Any completed cloud files remain. Check Drive before uploading the same files again.": "仅清除剩余文件的本地恢复记录，不删除已上传的云盘文件。再次上传前请先检查云盘。"
+  "This only removes local recovery records for all remaining files. Any completed cloud files remain. Check Drive before uploading the same files again.": "仅清除剩余文件的本地恢复记录，不删除已上传的云盘文件。再次上传前请先检查云盘。",
+  "Download CloudCut update?": "下载 CloudCut 更新？",
+  "The installer will be verified before installation.": "安装前将验证安装包签名。",
+  "Install update and restart": "安装更新并重启",
+  "CloudCut update is ready": "CloudCut 更新已准备就绪",
+  "Save your current project and finish any running tasks before restarting.": "重启前请保存当前工程并结束正在运行的任务。",
+  "CloudCut update failed": "CloudCut 更新失败",
+  "No automatic installation was performed. You can download the release manually.": "未执行自动安装。你可以手动下载发布版本。",
+  "Finish cloud transfers before installing the update.": "请先结束云盘传输任务，再安装更新。"
 }

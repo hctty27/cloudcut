@@ -16,12 +16,13 @@ P3 remains a separate PR until the actual Google Drive streaming playback/seek a
 
 ## Updates
 
-Startup update checks directly query CloudCut's public GitHub Releases API. Ignore missing releases, malformed tags, and prereleases; bound the network timeout. Existing menu opens the exact release page. This is update notification, not automatic download/install.
+Startup update checks directly query CloudCut's public GitHub Releases API. Ignore missing releases, malformed tags, and prereleases; bound the network timeout. The menu opens the exact release page for unsigned, portable, and non-Windows builds. Signed packaged Windows installer builds can use the new in-app update flow.
 
-For NSIS automatic updates, integrate electron-updater with a pinned dependency, trusted GitHub provider, explicit user consent to installation, publisher-signature verification, and staged upgrade testing. Do not enable automatic installation for unsigned releases. Establish Windows code-signing credentials separately. Portable distribution remains manual.
+NSIS update integration pins electron-updater 6.8.12, uses the public hctty27/cloudcut GitHub provider, disables prereleases, downgrades, web installers and install-on-quit, and requires separate download and restart consent. Valid Authenticode signatures with the same certificate thumbprint as the current executable are required for the installer, including a recheck immediately before installation. Unsigned builds fall back to the release page. Active cloud transfers block restart. Certificate rotation requires a manual verified reinstall. Windows signing credentials, signed update metadata, real upgrade/rollback acceptance and automated updater-specific tests remain pending. Portable distribution remains manual.
 
 ## Security and public-release gate
 
+- Main-frame sender checks now cover legacy IPC events and file reveal/trash handlers as well as the RPC bridge. This does not prevent a compromised main renderer from abusing its inherited privileges.
 - Inventory renderer Node/Electron imports and @electron/remote dependencies. Migrate synchronous filesystem/process operations to typed IPC gradually.
 - Enable contextIsolation, disable nodeIntegration and remote, use sandboxed preload with explicitly exposed methods. Validate sender, argument schema, origin, and permissions; maintain the no-navigation restrictions.
 - Validate CSP against media/blob/custom protocol playback and local media editing. Run full tests after each migration; do not merely flip flags.

@@ -138,6 +138,7 @@
     "electron-devtools-installer": "^4.0.0",
     "electron-store": "5.1.1",
     "electron-unhandled": "^5.0.0",
+    "electron-updater": "6.8.12",
     "execa": "^9.6.1",
     "express": "^5.2.1",
     "file-type": "^22.0.1",

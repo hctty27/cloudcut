@@ -3,7 +3,7 @@ import type { BrowserWindow, MenuItem, MenuItemConstructorOptions } from 'electr
 import electron from 'electron';
 import { t } from 'i18next';
 
-import { homepageUrl, getReleaseUrl, licensesUrl, usageUrl, faqUrl, troubleshootingUrl, featureRequestUrl, githubUrl } from '../common/constants.js';
+import { homepageUrl, licensesUrl, usageUrl, faqUrl, troubleshootingUrl, featureRequestUrl, githubUrl } from '../common/constants.js';
 import { logFilePath } from './logger.js';
 import { getConfigPath } from './configStore.js';
 import devirtualizePath from './devirtualizePath.js';
@@ -15,12 +15,13 @@ const esc = (val: string) => val.replaceAll('&', '&&');
 
 const { Menu } = electron;
 
-export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal }: {
+export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal, onDownloadUpdate }: {
   app: Electron.App,
   mainWindow: BrowserWindow,
   newVersion?: string | undefined,
   isStoreBuild: boolean,
   openExternal: (url: string) => void,
+  onDownloadUpdate: (version: string) => Promise<void>,
 }) => {
   // todo TS mainWindow.webContents.send
   const menu: (MenuItemConstructorOptions | MenuItem)[] = [
@@ -513,7 +514,7 @@ export default ({ app, mainWindow, newVersion, isStoreBuild, openExternal }: {
       submenu: [
         {
           label: esc(t('Download {{version}}', { version: newVersion })),
-          click() { openExternal(getReleaseUrl(newVersion)); },
+          click() { onDownloadUpdate(newVersion).catch(() => undefined); },
         },
       ],
     });
