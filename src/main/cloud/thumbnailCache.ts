@@ -33,7 +33,8 @@ async function prune(root: string) {
     }
   }
   let total = entries.reduce((sum, entry) => sum + entry.size, 0);
-  for (const entry of entries.toSorted((a, b) => a.time - b.time)) {
+  const oldestFirst = entries.toSorted((a, b) => a.time - b.time);
+  for (const entry of oldestFirst) {
     if (total <= diskLimit) break;
     await unlink(entry.path).catch(() => undefined);
     total -= entry.size;
@@ -58,8 +59,10 @@ export default class ThumbnailCache {
     this.memory.delete(key);
     this.memory.set(key, { data, expires });
     this.bytes += data.length;
-    for (const [id, entry] of this.memory) {
-      if (this.bytes <= memoryLimit) break;
+    while (this.bytes > memoryLimit) {
+      const oldest = this.memory.entries().next().value;
+      if (!oldest) break;
+      const [id, entry] = oldest;
       this.memory.delete(id);
       this.bytes -= entry.data.length;
     }
