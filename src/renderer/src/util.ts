@@ -8,6 +8,7 @@ import type { ExecaError } from 'execa';
 import confetti from 'canvas-confetti';
 import invariant from 'tiny-invariant';
 
+import { isSelectableFileName } from '../../common/fileSelection';
 import { isManagedCacheSource } from '../../common/cloud/mediaCache';
 import { ffmpegExtractWindow } from './util/constants';
 import { appName } from '../../main/common';
@@ -398,7 +399,7 @@ export async function readVideoTs(videoTsPath: string) {
 export async function readDirRecursively(dirPath: string) {
   const files = await readdir(dirPath, { recursive: true });
   const ret = (await pMap(files, async (path) => {
-    if (['.DS_Store'].includes(basename(path))) return [];
+    if (!isSelectableFileName(basename(path))) return [];
 
     const absPath = join(dirPath, path);
     const fileStat = await lstat(absPath); // readdir also returns directories...

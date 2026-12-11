@@ -3,6 +3,7 @@ import type { SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FaFile, FaFolder, FaVideo } from 'react-icons/fa';
 
+import { getCloudPreviewKind, isDriveRegularFile } from '../../../common/cloud/googleDrive.js';
 import type {
   GoogleDriveFile,
   GoogleDriveStatus,
@@ -11,7 +12,8 @@ import type {
 import Button, { DialogButton } from '../components/Button';
 import * as Dialog from '../components/Dialog';
 import mainApi from '../mainApi.js';
-import { collectCloudFolderVideos } from '../../../common/cloud/folderVideos.js';
+import CloudMediaPreview from './CloudMediaPreview';
+import { collectCloudFolderFiles } from '../../../common/cloud/folderVideos.js';
 
 interface Breadcrumb {
   id: string;
@@ -65,10 +67,9 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
   const [query, setQuery] = useState('');
   const [files, setFiles] = useState<GoogleDriveFile[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string>();
-  const [focusedFile, setSelectedFile] = useState<GoogleDriveFile>();
-  const [selectedVideos, setSelectedVideos] = useState<GoogleDriveFile[]>([]);
-  const selectedFile = selectedVideos.length === 1 ? selectedVideos[0] : (focusedFile && !focusedFile.mimeType.startsWith('video/') ? focusedFile : undefined);
-  const [includeSubfolders, setIncludeSubfolders] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<GoogleDriveFile[]>([]);
+  const selectedFile = selectedFiles.length === 1 ? selectedFiles[0] : undefined;
+  const [includeSubfolders, setIncludeSubfolders] = useState(true);
   const [loading, setLoading] = useState(false);
   const [openingFolder, setOpeningFolder] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -83,7 +84,6 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
   const [cancelling, setCancelling] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>();
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [videosOnly, setVideosOnly] = useState(true);
   const [error, setError] = useState<string>();
   const [cacheSettings, setCacheSettings] = useState<Awaited<ReturnType<typeof mainApi.getCloudCacheSettings>>>();
   const [cacheBusy, setCacheBusy] = useState(false);
@@ -139,8 +139,7 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
       setNextPageToken(page.nextPageToken);
       setCurrentFolderId(parentId);
       if (!append) {
-        setSelectedFile(undefined);
-        setSelectedVideos([]);
+        setSelectedFiles([]);
       }
     } catch (loadError) {
       setError(getErrorMessage(loadError));
@@ -275,8 +274,7 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
       setStatus(nextStatus);
       setDrives([]);
       setFiles([]);
-      setSelectedFile(undefined);
-      setSelectedVideos([]);
+      setSelectedFiles([]);
       setSelectedDriveId('');
       setBreadcrumbs([{ id: 'root', name: 'My Drive' }]);
     } catch (disconnectError) {
@@ -319,7 +317,7 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
     loadFiles(currentFolderId, selectedDriveId || undefined, query.trim(), nextPageToken, true).catch(() => undefined);
   }, [currentFolderId, loadFiles, nextPageToken, query, selectedDriveId]);
 
-  const previewVideo = useCallback(async (file: GoogleDriveFile) => {
+  const previewFile = useCallback(async (file: GoogleDriveFile) => {
     setPreviewLoading(true);
     setError(undefined);
     try {
@@ -344,7 +342,7 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
   const downloadSpeed = downloadProgress.received / elapsedSeconds;
   const remainingSeconds = downloadSpeed > 0 ? Math.max(0, (downloadProgress.total - downloadProgress.received) / downloadSpeed) : 0;
 
-  const openVideo = useCallback(async (file: GoogleDriveFile) => {
+  const openFile = useCallback(async (file: GoogleDriveFile) => {
     stopPreview();
     setDownloadProgress({ received: 0, total: 0, startedAt: 0, elapsedMs: 0, active: false });
     setDownloading(true);
@@ -368,13 +366,13 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
     setError(undefined);
     stopPreview();
     try {
-      const result = await collectCloudFolderVideos({
+      const result = await collectCloudFolderFiles({
         parentId: currentFolderId,
         driveId: selectedDriveId || undefined,
         recursive: includeSubfolders,
         listFiles: mainApi.listGoogleDriveFiles,
       });
-      if (result.length === 0) throw new Error(t('No videos in this cloud folder'));
+      if (result.length === 0) throw new Error(t('No files in this cloud folder'));
       onOpenCloudFolder({ name: breadcrumbs.at(-1)?.name ?? t('My Drive'), files: result });
       onOpenChange(false);
     } catch (folderError) {
@@ -384,12 +382,12 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
     }
   }, [breadcrumbs, currentFolderId, includeSubfolders, onOpenChange, onOpenCloudFolder, selectedDriveId, stopPreview, t]);
 
-  const openSelectedVideos = useCallback(() => {
-    if (selectedVideos.length === 0) return;
+  const openSelectedFiles = useCallback(() => {
+    if (selectedFiles.length === 0) return;
     stopPreview();
-    onOpenCloudFolder({ name: t('Selected cloud videos'), files: selectedVideos });
+    onOpenCloudFolder({ name: t('Selected cloud files'), files: selectedFiles });
     onOpenChange(false);
-  }, [onOpenChange, onOpenCloudFolder, selectedVideos, stopPreview, t]);
+  }, [onOpenChange, onOpenCloudFolder, selectedFiles, stopPreview, t]);
 
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!downloading && !previewLoading && !uploading && !connecting && !openingFolder) { if (!nextOpen) stopPreview(); onOpenChange(nextOpen); } }}>
@@ -563,11 +561,10 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
                   </div>
 
                   {folderMode && <label htmlFor="cloud-include-subfolders"><input id="cloud-include-subfolders" type="checkbox" disabled={openingFolder} checked={includeSubfolders} onChange={(event) => setIncludeSubfolders(event.target.checked)} /> {t('Include subfolders')}</label>}
-                  {!settingsMode && !folderMode && <div style={{ color: 'var(--gray-11)', fontSize: '.85em' }}>{t('Hold Ctrl or Command to select multiple cloud videos')}</div>}
-                  {!settingsMode && !folderMode && <label htmlFor="cloud-videos-only"><input id="cloud-videos-only" type="checkbox" checked={videosOnly} onChange={(event) => setVideosOnly(event.target.checked)} /> {t('Videos only (keep folders)')}</label>}
+                  {!settingsMode && !folderMode && <div style={{ color: 'var(--gray-11)', fontSize: '.85em' }}>{t('Hold Ctrl or Command to select multiple cloud files')}</div>}
                   {downloading && (
                     <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: '.4em' }}>
-                      <span>{t('Downloading video to local cache. Please keep this window open.')}</span>
+                      <span>{t('Downloading file to local cache. Please keep this window open.')}</span>
                       <progress aria-label={t('Download progress')} max={downloadProgress.total || 1} value={downloadProgress.received} style={{ width: '100%' }} />
                       <span>{downloadProgress.total > 0 ? `${((downloadProgress.received / downloadProgress.total) * 100).toFixed(1)}% · ${formatSize(String(downloadProgress.received))} / ${formatSize(String(downloadProgress.total))}` : t('Loading…')}</span>
                       {downloadSpeed > 0 && <span>{formatSize(String(downloadSpeed))}/s · {t('Estimated time remaining')}: {formatDuration(String(remainingSeconds * 1000))}</span>}
@@ -577,9 +574,9 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
                   <div style={{ minHeight: '15em', maxHeight: '38vh', overflow: 'auto', border: '1px solid var(--gray-6)', borderRadius: 6 }}>
                     {loading && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('Loading…')}</div>}
                     {!loading && files.length === 0 && <div style={{ padding: '1em', color: 'var(--gray-11)' }}>{t('This folder is empty.')}</div>}
-                    {files.filter((file) => file.mimeType === 'application/vnd.google-apps.folder' || (!settingsMode && (folderMode ? file.mimeType.startsWith('video/') : !videosOnly || file.mimeType.startsWith('video/')))).map((file) => {
+                    {files.filter((file) => file.mimeType === 'application/vnd.google-apps.folder' || (!settingsMode && isDriveRegularFile(file))).map((file) => {
                       const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
-                      const isSelected = selectedFile?.id === file.id || selectedVideos.some((video) => video.id === file.id);
+                      const isSelected = selectedFile?.id === file.id || selectedFiles.some((video) => video.id === file.id);
                       let FileIcon = FaFile;
                       if (isFolder) FileIcon = FaFolder;
                       else if (file.mimeType.startsWith('video/')) FileIcon = FaVideo;
@@ -592,12 +589,9 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
                             stopPreview();
                             if (isFolder) openFolder(file);
                             else if (!folderMode && !settingsMode) {
-                              setSelectedFile(file);
-                              if (file.mimeType.startsWith('video/')) {
-                                if (event.ctrlKey || event.metaKey) {
-                                  setSelectedVideos((previous) => (previous.some((video) => video.id === file.id) ? previous.filter((video) => video.id !== file.id) : [...previous, file]));
-                                } else setSelectedVideos([file]);
-                              } else setSelectedVideos([]);
+                              if (event.ctrlKey || event.metaKey) {
+                                setSelectedFiles((previous) => (previous.some((item) => item.id === file.id) ? previous.filter((item) => item.id !== file.id) : [...previous, file]));
+                              } else setSelectedFiles([file]);
                             }
                           }}
                           style={{
@@ -626,12 +620,12 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
                     {folderMode && <DialogButton primary disabled={loading || openingFolder} onClick={() => openCurrentFolder().catch(() => undefined)}>{t(openingFolder ? 'Loading…' : 'Open current cloud folder')}</DialogButton>}
                     {nextPageToken && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={loadMore}>{t('Load more')}</Button>}
                     <span style={{ flex: 1 }} />
-                    {selectedVideos.length > 1 && <DialogButton primary disabled={loading || downloading || previewLoading || openingFolder} onClick={openSelectedVideos}>{t('Open selected cloud videos')} ({selectedVideos.length})</DialogButton>}
-                    {selectedFile && selectedVideos.length <= 1 && (
+                    {selectedFiles.length > 1 && <DialogButton primary disabled={loading || downloading || previewLoading || openingFolder} onClick={openSelectedFiles}>{t('Open selected cloud files')} ({selectedFiles.length})</DialogButton>}
+                    {selectedFile && selectedFiles.length <= 1 && (
                       <>
                         <span style={{ color: 'var(--gray-11)', fontSize: '.9em', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
-                        {selectedFile.mimeType.startsWith('video/') && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => previewVideo(selectedFile).catch(() => undefined)}>{t('Preview cloud video')}</Button>}
-                        {selectedFile.mimeType.startsWith('video/') && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => openVideo(selectedFile).catch(() => undefined)}>{t('Open video for editing')}</Button>}
+                        {getCloudPreviewKind(selectedFile.mimeType) && <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => previewFile(selectedFile).catch(() => undefined)}>{t('Preview cloud file')}</Button>}
+                        <Button disabled={openingFolder || loading || downloading || previewLoading || connecting || uploading} onClick={() => openFile(selectedFile).catch(() => undefined)}>{t('Open cloud file')}</Button>
                         {/^[a-zA-Z0-9_-]{1,1024}$/.test(selectedFile.id) && (
                           <Button onClick={() => mainApi.openExternal(`https://drive.google.com/open?id=${encodeURIComponent(selectedFile.id)}`)}>{t('Open in Drive')}</Button>
                         )}
@@ -639,10 +633,9 @@ function GoogleDriveBrowser({ mode, open, onOpenChange, onOpenCloudFile, onOpenC
                     )}
                   </div>
 
-                  {previewUrl && (
+                  {previewUrl && selectedFile && (
                     <div>
-                      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                      <video src={previewUrl} controls preload="metadata" style={{ width: '100%', maxHeight: '32vh' }} onError={() => setError(t('Preview unavailable. Download the video to edit it instead.'))} />
+                      <CloudMediaPreview url={previewUrl} mimeType={selectedFile.mimeType} name={selectedFile.name} maxHeight="32vh" onError={() => setError(t('Preview unavailable. Open the file instead.'))} />
                       <Button onClick={stopPreview}>{t('Close preview')}</Button>
                     </div>
                   )}

@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
 
+import { isDriveRegularFile } from '../../common/cloud/googleDrive.js';
 import { cacheDirectoryBytes } from './cacheMaintenance.js';
 import { getNamedCacheFileName, CACHE_LIMIT_BYTES } from '../../common/cloud/mediaCache.js';
 
@@ -47,7 +48,7 @@ export async function getCacheCandidateIds(root: string, files: { id: string, na
     }
     for (const file of files) {
       const size = Number(file.size);
-      if (!file.mimeType.startsWith('video/') || !file.md5Checksum || !/^[a-f0-9]{32}$/i.test(file.md5Checksum) || !Number.isSafeInteger(size) || size <= 0) continue;
+      if (!isDriveRegularFile(file) || !file.md5Checksum || !/^[a-f0-9]{32}$/i.test(file.md5Checksum) || !Number.isSafeInteger(size) || size <= 0) continue;
       const { fileName, prefix } = cacheSourceIdentity({ fileId: file.id, md5: file.md5Checksum, size, name: file.name });
       const candidateDirectories = directories.get(prefix) ?? [];
       if (await hasCacheCandidate(root, candidateDirectories, fileName, size)) matches.add(file.id);
