@@ -38,9 +38,11 @@ export class ThumbnailQueue {
   }
 }
 
+const placeholderByKind = { video: FaVideo, image: FaImage, audio: FaMusic };
+
 function CloudThumbnail({ fileId, mimeType, queue }: { fileId: string, mimeType: string, queue: ThumbnailQueue }) {
   const kind = getCloudPreviewKind(mimeType);
-  const Placeholder = kind === 'video' ? FaVideo : kind === 'image' ? FaImage : kind === 'audio' ? FaMusic : FaFile;
+  const Placeholder = kind ? placeholderByKind[kind] : FaFile;
   const ref = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<string>();
   useEffect(() => {
