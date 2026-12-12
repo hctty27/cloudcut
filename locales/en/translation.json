@@ -1024,5 +1024,19 @@
   "Cloud sort name": "Cloud sort name",
   "Cloud sort size": "Cloud sort size",
   "Cloud sort duration": "Cloud sort duration",
-  "Show cloud thumbnails": "Show cloud thumbnails"
+  "Show cloud thumbnails": "Show cloud thumbnails",
+  "No files in this cloud folder": "No files in this cloud folder",
+  "Selected cloud files": "Selected cloud files",
+  "Hold Ctrl or Command to select multiple cloud files": "Hold Ctrl or Command to select multiple cloud files",
+  "Downloading file to local cache. Please keep this window open.": "Downloading file to local cache. Please keep this window open.",
+  "Open selected cloud files": "Open selected cloud files",
+  "Preview cloud file": "Preview cloud file",
+  "Preview unavailable. Open the file instead.": "Preview unavailable. Open the file instead.",
+  "Cloud folder files": "Cloud folder files",
+  "Search cloud files": "Search cloud files",
+  "Previous cloud file": "Previous cloud file",
+  "Next cloud file": "Next cloud file",
+  "Cloud file not checked": "Cloud file not checked",
+  "Cloud file cached this session": "Cloud file cached this session",
+  "Cloud file editing": "Cloud file editing"
 }

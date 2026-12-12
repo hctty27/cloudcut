@@ -3,11 +3,13 @@ import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FaPlay } from 'react-icons/fa';
 
+import { getCloudPreviewKind } from '../../../common/cloud/googleDrive.js';
 import type { GoogleDriveFile } from '../../../common/cloud/googleDrive.js';
 import Button from '../components/Button';
 import mainApi from '../mainApi.js';
 import * as Dialog from '../components/Dialog';
 import CloudThumbnail, { ThumbnailQueue } from './CloudThumbnail';
+import CloudMediaPreview from './CloudMediaPreview';
 import { formatCloudSize, formatCloudDuration, filterCloudVideos } from '../../../common/cloud/sidebarMedia.js';
 
 export interface CloudFolderNavigation {
@@ -29,7 +31,7 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
   const [selectedId, setSelectedId] = useState<string>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'name' | 'size' | 'duration'>('name');
-  const [preview, setPreview] = useState<{ name: string, url: string }>();
+  const [preview, setPreview] = useState<{ name: string, url: string, mimeType: string }>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const thumbnailQueue = useMemo(() => new ThumbnailQueue(), []);
@@ -85,7 +87,7 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
     setError(undefined);
     try {
       const url = await mainApi.openGoogleDrivePreview(file.id);
-      setPreview({ name: file.name, url });
+      setPreview({ name: file.name, url, mimeType: file.mimeType });
     } catch (previewOpenError) {
       setError(previewOpenError instanceof Error ? previewOpenError.message : String(previewOpenError));
       activeRef.current = false;
@@ -125,11 +127,11 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
   return (
     <aside style={{ width: '100%', boxSizing: 'border-box', flexShrink: 0, overflow: 'auto', padding: '.5em', borderRight: '1px solid var(--gray-7)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.5em' }}>
-        <strong>{t('Cloud folder videos')} ({folder.files.length})</strong>
+        <strong>{t('Cloud folder files')} ({folder.files.length})</strong>
         <Button disabled={Boolean(activeId) || previewLoading || preview != null} onClick={onClose}>{t('Close')}</Button>
       </div>
       <div style={{ overflowWrap: 'anywhere', margin: '.5em 0' }}>{folder.name}</div>
-      <input aria-label={t('Search cloud videos')} placeholder={t('Search cloud videos')} value={query} onChange={(event) => setQuery(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginBottom: '.5em' }} />
+      <input aria-label={t('Search cloud files')} placeholder={t('Search cloud files')} value={query} onChange={(event) => setQuery(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginBottom: '.5em' }} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5em', marginBottom: '.5em' }}>
         <select aria-label={t('Sort items')} value={sort} onChange={(event) => { const { value } = event.target; if (['name', 'size', 'duration'].includes(value)) setSort(value as typeof sort); }}>
           <option value="name">{t('Cloud sort name')}</option>
@@ -138,8 +140,8 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
         </select>
       </div>
       <div style={{ display: 'flex', gap: '.4em', marginBottom: '.5em' }}>
-        <Button disabled={disabled || Boolean(activeId) || previewLoading || preview != null || currentIndex <= 0} onClick={() => jump(-1, true)}>{t('Previous cloud video')}</Button>
-        <Button disabled={disabled || Boolean(activeId) || previewLoading || preview != null || currentIndex >= visibleFiles.length - 1} onClick={() => jump(1, true)}>{t('Next cloud video')}</Button>
+        <Button disabled={disabled || Boolean(activeId) || previewLoading || preview != null || currentIndex <= 0} onClick={() => jump(-1, true)}>{t('Previous cloud file')}</Button>
+        <Button disabled={disabled || Boolean(activeId) || previewLoading || preview != null || currentIndex >= visibleFiles.length - 1} onClick={() => jump(1, true)}>{t('Next cloud file')}</Button>
       </div>
       {activeId && (
         <div role="status">
@@ -154,17 +156,17 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
         const duration = formatCloudDuration(file.videoMediaMetadata?.durationMillis);
         const size = formatCloudSize(file.size);
         const unavailable = disabled || Boolean(activeId) || previewLoading || preview != null;
-        let label = t('Cloud video not checked');
+        let label = t('Cloud file not checked');
         if (file.cacheCandidate) label = t('Cloud cache candidate');
-        if (resolvedPaths[file.id]) label = t('Cloud video cached this session');
-        if (isCurrent) label = t('Cloud video editing');
+        if (resolvedPaths[file.id]) label = t('Cloud file cached this session');
+        if (isCurrent) label = t('Cloud file editing');
         if (activeId === file.id) label = t('Loading…');
         return (
           <div key={file.id} style={{ marginBottom: '.35em', padding: '.35em', borderRadius: 5, background: isCurrent || isSelected ? 'var(--accent-a3)' : 'var(--gray-a2)' }}>
             <div style={{ position: 'relative' }}>
-              <CloudThumbnail fileId={file.id} queue={thumbnailQueue} />
+              <CloudThumbnail fileId={file.id} mimeType={file.mimeType} queue={thumbnailQueue} />
               {duration && <span style={{ position: 'absolute', right: '.3em', bottom: '.3em', padding: '.15em .3em', color: 'white', background: '#000b', borderRadius: 3, fontSize: '.8em' }}>{duration}</span>}
-              <button type="button" aria-label={t('Preview cloud video')} title={t('Preview cloud video')} disabled={unavailable} onClick={() => previewFile(file).catch(() => undefined)} style={{ position: 'absolute', inset: 0, margin: 'auto', width: '2.5em', height: '2.5em', borderRadius: '50%', border: 0, background: '#000a', color: 'white', cursor: 'pointer' }}><FaPlay /></button>
+              {getCloudPreviewKind(file.mimeType) && <button type="button" aria-label={t('Preview cloud file')} title={t('Preview cloud file')} disabled={unavailable} onClick={() => previewFile(file).catch(() => undefined)} style={{ position: 'absolute', inset: 0, margin: 'auto', width: '2.5em', height: '2.5em', borderRadius: '50%', border: 0, background: '#000a', color: 'white', cursor: 'pointer' }}><FaPlay /></button>}
             </div>
             <button type="button" aria-pressed={isSelected} disabled={unavailable} onClick={() => setSelectedId(file.id)} onDoubleClick={() => openFile(file).catch(() => undefined)} title={file.name} style={{ display: 'block', width: '100%', border: 0, background: 'transparent', color: 'var(--gray-12)', textAlign: 'left', padding: '.35em 0', cursor: 'pointer', overflow: 'hidden' }}>
               <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{file.name}</div>
@@ -172,7 +174,7 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
               <div style={{ fontSize: '.8em', color: 'var(--gray-11)' }}>{label}</div>
             </button>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.3em' }}>
-              <Button disabled={unavailable} onClick={() => openFile(file).catch(() => undefined)}>{t('Open video for editing')}</Button>
+              <Button disabled={unavailable} onClick={() => openFile(file).catch(() => undefined)}>{t('Open cloud file')}</Button>
             </div>
           </div>
         );
@@ -183,11 +185,10 @@ function CloudFolderPanel({ folder, currentPath, disabled, navigationRef, onBusy
             <Dialog.Overlay />
             <Dialog.Content style={{ width: 'min(900px, calc(100vw - 2rem))' }}>
               <Dialog.Title>{preview.name}</Dialog.Title>
-              <Dialog.Description>{t('Preview cloud video')}</Dialog.Description>
+              <Dialog.Description>{t('Preview cloud file')}</Dialog.Description>
               <Dialog.CloseButton />
-              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-              <video src={preview.url} controls preload="metadata" style={{ width: '100%', maxHeight: '65vh' }} onError={() => setPreviewError(true)} />
-              {previewError && <p role="alert">{t('Preview unavailable. Download the video to edit it instead.')}</p>}
+              <CloudMediaPreview url={preview.url} mimeType={preview.mimeType} name={preview.name} maxHeight="65vh" onError={() => setPreviewError(true)} />
+              {previewError && <p role="alert">{t('Preview unavailable. Open the file instead.')}</p>}
               <Dialog.ButtonRow><Button onClick={() => closePreview().catch(() => undefined)}>{t('Close preview')}</Button></Dialog.ButtonRow>
             </Dialog.Content>
           </Dialog.Portal>

@@ -22,6 +22,8 @@ import {
   GOOGLE_DRIVE_READONLY_SCOPE,
   GOOGLE_DRIVE_FILE_SCOPE,
   hasGoogleDriveWriteScope,
+  isDriveRegularFile,
+  getCloudPreviewKind,
   buildGoogleDriveFilesQuery,
   googleDriveClientIdSchema,
   googleDriveClientSecretSchema,
@@ -438,7 +440,7 @@ export default class GoogleDriveService {
     }
     const data = await resolveDriveThumbnail(hint?.link, async (link) => fetchDriveThumbnail(link, accessToken), async () => {
       const metadata = z.object({ mimeType: z.string(), thumbnailLink: z.string().optional(), modifiedTime: z.string().optional(), md5Checksum: z.string().optional() }).parse(await GoogleDriveService.driveRequest(`/files/${id}?fields=mimeType,thumbnailLink,modifiedTime,md5Checksum&supportsAllDrives=true`, accessToken));
-      if (!metadata.mimeType.startsWith('video/')) return undefined;
+      if (metadata.mimeType.startsWith('application/vnd.google-apps.')) return undefined;
       version = metadata.md5Checksum || metadata.modifiedTime;
       this.thumbnailHints.set(hintKey, { link: metadata.thumbnailLink, version: version ?? '' });
       return metadata.thumbnailLink;
@@ -451,7 +453,7 @@ export default class GoogleDriveService {
     const id = z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/).parse(value);
     const accessToken = await this.requireAccessToken();
     const metadata = z.object({ mimeType: z.string(), capabilities: z.object({ canDownload: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`/files/${id}?fields=mimeType,capabilities(canDownload)&supportsAllDrives=true`, accessToken));
-    if (!/^video\/[a-z0-9.+-]+$/i.test(metadata.mimeType) || !metadata.capabilities.canDownload) throw new Error('Only downloadable videos can be previewed.');
+    if (!getCloudPreviewKind(metadata.mimeType) || !metadata.capabilities.canDownload) throw new Error('Only downloadable supported media can be previewed.');
     return this.preview.open(id, metadata.mimeType);
   }
 
@@ -488,7 +490,7 @@ export default class GoogleDriveService {
       const path = `/files/${encodeURIComponent(id)}`;
       const params = new URLSearchParams({ fields: 'id,name,mimeType,size,md5Checksum,capabilities(canDownload)', supportsAllDrives: 'true' });
       const metadata = z.object({ name: z.string(), mimeType: z.string(), size: z.string(), md5Checksum: z.string().optional(), capabilities: z.object({ canDownload: z.boolean() }) }).parse(await GoogleDriveService.driveRequest(`${path}?${params.toString()}`, accessToken));
-      if (!metadata.mimeType.startsWith('video/') || !metadata.capabilities.canDownload) throw new Error('Only downloadable video files can be opened.');
+      if (!isDriveRegularFile(metadata) || !metadata.capabilities.canDownload) throw new Error('Only downloadable regular files can be opened.');
       const cachedPath = await cacheMedia({
         root: getCloudCacheRoot(),
         fileId: id,
@@ -557,7 +559,7 @@ export default class GoogleDriveService {
     const payload = await GoogleDriveService.driveRequest(`/files?${params.toString()}`, accessToken);
     const parsed = driveListResponseSchema.parse(payload);
     for (const file of parsed.files) {
-      if (!file.mimeType.startsWith('video/')) continue;
+      if (!isDriveRegularFile(file)) continue;
       this.thumbnailHints.set(`${scope}:${file.id}`, { link: file.thumbnailLink, version: file.md5Checksum || file.modifiedTime || '' });
     }
     const candidates = await getCacheCandidateIds(getCloudCacheRoot(), parsed.files);

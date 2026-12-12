@@ -1246,5 +1246,19 @@
   "Cloud sort name": "名称",
   "Cloud sort size": "大小（从大到小）",
   "Cloud sort duration": "时长（从长到短）",
-  "Show cloud thumbnails": "显示缩略图"
+  "Show cloud thumbnails": "显示缩略图",
+  "No files in this cloud folder": "此云盘文件夹中没有文件",
+  "Selected cloud files": "选中的云盘文件",
+  "Hold Ctrl or Command to select multiple cloud files": "按住 Ctrl 或 Command 可多选云盘文件",
+  "Downloading file to local cache. Please keep this window open.": "正在下载文件到本地缓存，请保持窗口打开。",
+  "Open selected cloud files": "打开选中的云盘文件",
+  "Preview cloud file": "云端文件预览",
+  "Preview unavailable. Open the file instead.": "无法预览，请尝试打开文件。",
+  "Cloud folder files": "云盘文件夹文件",
+  "Search cloud files": "搜索云盘文件",
+  "Previous cloud file": "上一个",
+  "Next cloud file": "下一个",
+  "Cloud file not checked": "云端 · 未检查缓存",
+  "Cloud file cached this session": "本次已缓存或复用",
+  "Cloud file editing": "正在编辑"
 }

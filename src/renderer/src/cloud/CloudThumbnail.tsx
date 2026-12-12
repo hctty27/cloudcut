@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { FaVideo } from 'react-icons/fa';
+import { FaFile, FaImage, FaMusic, FaVideo } from 'react-icons/fa';
 
+import { getCloudPreviewKind } from '../../../common/cloud/googleDrive.js';
 import mainApi from '../mainApi.js';
 
 interface ThumbnailTask { id: string, cancelled: boolean, receive: (data: string | undefined) => void }
@@ -37,7 +38,11 @@ export class ThumbnailQueue {
   }
 }
 
-function CloudThumbnail({ fileId, queue }: { fileId: string, queue: ThumbnailQueue }) {
+const placeholderByKind = { video: FaVideo, image: FaImage, audio: FaMusic };
+
+function CloudThumbnail({ fileId, mimeType, queue }: { fileId: string, mimeType: string, queue: ThumbnailQueue }) {
+  const kind = getCloudPreviewKind(mimeType);
+  const Placeholder = kind ? placeholderByKind[kind] : FaFile;
   const ref = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<string>();
   useEffect(() => {
@@ -58,7 +63,7 @@ function CloudThumbnail({ fileId, queue }: { fileId: string, queue: ThumbnailQue
   }, [fileId, queue]);
   return (
     <div ref={ref} style={{ aspectRatio: '16 / 9', background: 'var(--gray-4)', borderRadius: 4, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      {data ? <img src={data} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} onError={() => setData(undefined)} /> : <FaVideo aria-hidden="true" />}
+      {data ? <img src={data} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} onError={() => setData(undefined)} /> : <Placeholder aria-hidden="true" />}
     </div>
   );
 }

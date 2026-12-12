@@ -1042,5 +1042,19 @@
   "Cloud sort name": "名稱",
   "Cloud sort size": "大小（由大到小）",
   "Cloud sort duration": "時長（由長到短）",
-  "Show cloud thumbnails": "顯示縮圖"
+  "Show cloud thumbnails": "顯示縮圖",
+  "No files in this cloud folder": "此雲端硬碟資料夾中沒有檔案",
+  "Selected cloud files": "選取的雲端檔案",
+  "Hold Ctrl or Command to select multiple cloud files": "按住 Ctrl 或 Command 可多選雲端檔案",
+  "Downloading file to local cache. Please keep this window open.": "正在下載檔案至本機快取，請保持視窗開啟。",
+  "Open selected cloud files": "開啟選取的雲端檔案",
+  "Preview cloud file": "雲端檔案預覽",
+  "Preview unavailable. Open the file instead.": "無法預覽，請嘗試開啟檔案。",
+  "Cloud folder files": "雲端資料夾檔案",
+  "Search cloud files": "搜尋雲端檔案",
+  "Previous cloud file": "上一個",
+  "Next cloud file": "下一個",
+  "Cloud file not checked": "雲端 · 未檢查快取",
+  "Cloud file cached this session": "本次已快取或重用",
+  "Cloud file editing": "正在編輯"
 }

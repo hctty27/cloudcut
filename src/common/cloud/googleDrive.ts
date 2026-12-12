@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isSelectableFileName } from '../fileSelection.js';
+
 export const GOOGLE_DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 export const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
@@ -80,4 +82,17 @@ export function buildGoogleDriveFilesQuery(parentId: string, searchQuery?: strin
   const parts = ['trashed = false', `${quote}${escapeGoogleDriveQueryValue(parentId)}${quote} in parents`];
   if (searchQuery) parts.push(`name contains ${quote}${escapeGoogleDriveQueryValue(searchQuery)}${quote}`);
   return parts.join(' and ');
+}
+
+// Workspace documents, folders and shortcuts are not ordinary downloadable files.
+export function isDriveRegularFile(file: Pick<GoogleDriveFile, 'name' | 'mimeType'>) {
+  return !file.mimeType.startsWith('application/vnd.google-apps.') && isSelectableFileName(file.name);
+}
+
+// Stream passive media only, not active formats such as SVG or HTML.
+export function getCloudPreviewKind(mimeType: string): 'video' | 'audio' | 'image' | undefined {
+  if (/^video\/[a-z0-9.+-]+$/i.test(mimeType)) return 'video';
+  if (/^audio\/[a-z0-9.+-]+$/i.test(mimeType)) return 'audio';
+  if (/^image\/(?:jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/i.test(mimeType)) return 'image';
+  return undefined;
 }
